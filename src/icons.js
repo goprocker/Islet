@@ -111,4 +111,11 @@ function forSpotify() {
   return cache.get("spotify");
 }
 
-module.exports = { forNotification, forSpotify };
+// the Start Menu name of an app, by its AUMID (e.g. a Chrome or Edge web app), or null
+async function startName(aumid) {
+  const idx = await loadIndex();
+  const name = idx.apps?.find?.(a => a.AppID === aumid)?.Name;
+  return typeof name === "string" && name.trim() ? name.trim().slice(0, 60) : null;
+}
+
+module.exports = { forNotification, forSpotify, startName };

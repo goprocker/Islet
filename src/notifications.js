@@ -6,7 +6,12 @@ const DB = path.join(process.env.LOCALAPPDATA || "", "Microsoft", "Windows", "No
 
 // "5319275A.WhatsAppDesktop_cv1g...!App" -> "WhatsApp"
 const KNOWN = { whatsapp: "WhatsApp", yourphone: "Phone Link", chrome: "Chrome", msedge: "Edge", outlook: "Outlook", teams: "Teams", discord: "Discord", telegram: "Telegram", slack: "Slack", spotify: "Spotify" };
+// A site installed as an app from Chrome or Edge (a PWA) notifies as "Chrome._crx_<id>" or
+// "MSEdge._crx_<id>". It isn't the browser, so it isn't named after it (#362): main asks the
+// Start Menu for the app's own name, and until then it is just "Web app".
+const isWebApp = id => /\._crx_[a-z0-9]/i.test(String(id || ""));
 function appName(id) {
+  if (isWebApp(id)) return "Web app";
   const low = id.toLowerCase();
   // Phone Link mirrors phone apps: "...YourPhoneNotifications_com.whatsapp"
   const phone = low.match(/yourphonenotifications_(?:com\.)?([a-z]+)/);
@@ -91,7 +96,7 @@ function actionsOf(xml) {
   return { link, reply };
 }
 
-module.exports = { watch, texts, actionsOf };
+module.exports = { watch, texts, actionsOf, appName, isWebApp };
 
 // Windows' own banners (bottom right). Islet shows the pop-up instead, so it can
 // turn each app's banner off; notifications still reach the notification centre.

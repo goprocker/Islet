@@ -1319,6 +1319,7 @@ app.whenReady().then(() => {
   notifications.watch(async ({ aumid, xml, tag, group, ...n }) => {
     if (aumid && bannersSaved && !(aumid in bannersSaved)) applyBanners([aumid]); // an app seen for the first time
     if (!config.notifications || welcomePending) return;
+    if (notifications.isWebApp(aumid)) n.app = await icons.startName(aumid).catch(() => null) || n.app; // its own name, not "Chrome" (#362)
     if (dndActive()) return missed.add(n.app);
     // what a click opens: the toast's own link when it has one, else the app
     const { link, reply } = notifications.actionsOf(xml);
