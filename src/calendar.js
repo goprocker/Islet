@@ -178,8 +178,31 @@ function meetingLink(text) {
   return null;
 }
 
-function nextEvent(ics, now = new Date()) {
-  const events = unfold(ics).split("BEGIN:VEVENT").slice(1).map(block => {
+// The calendar owner's own address(es), lower-cased. A feed doesn't say who "you" are, so
+// this uses what Google puts there: X-WR-CALNAME is the address of a primary calendar, and
+// a private iCal link reads /calendar/ical/<address>/private-.../basic.ics.
+function ownerEmails(text, url) {
+  const found = new Set();
+  const add = s => { s = String(s || "").trim().toLowerCase(); if (/^[^\s@:;,]+@[^\s@:;,]+$/.test(s)) found.add(s); };
+  for (const p of props(text, "X-WR-CALNAME")) add(p.value);
+  const m = /\/calendar\/ical\/([^/?#]+)\//i.exec(String(url || ""));
+  if (m) { try { add(decodeURIComponent(m[1])); } catch {} }
+  return found;
+}
+// true when one of `me` is an attendee of this VEVENT body with PARTSTAT=DECLINED
+function declinedBy(body, me) {
+  if (!me.size) return false; // without knowing the owner, never hide an event
+  return props(body, "ATTENDEE").some(({ prop, value }) => {
+    if (!/;PARTSTAT=("?)DECLINED\1(?=;|$)/i.test(prop)) return false;
+    const email = /;EMAIL=("?)([^";:]+)\1(?=;|$)/i.exec(prop)?.[2];
+    return [value.replace(/^mailto:/i, ""), email].some(a => a && me.has(a.trim().toLowerCase()));
+  });
+}
+
+function nextEvent(ics, now = new Date(), url = "") {
+  const text = unfold(ics);
+  const me = ownerEmails(text, url);
+  const events = text.split("BEGIN:VEVENT").slice(1).map(block => {
     const body = block.split("END:VEVENT")[0];
     const get = name => props(body, name)[0] || null;
     return { body, get, uid: get("UID")?.value || "", rid: times(props(body, "RECURRENCE-ID"))[0] };
@@ -191,6 +214,7 @@ function nextEvent(ics, now = new Date()) {
   let best = null;
   for (const { body, get, uid, rid } of events) {
     if (/^CANCELLED$/i.test(get("STATUS")?.value || "")) continue;
+    if (declinedBy(body, me)) continue; // the owner said no; a declined date of a series comes as its own override
     const ds = get("DTSTART");
     if (!ds) continue;
     const first = parseTime(ds.prop, ds.value);
@@ -225,7 +249,7 @@ function poll(url, onEvent) {
     try {
       const r = await fetch(url);
       const text = r.ok ? await r.text() : null;
-      if (gen === generation && text !== null) onEvent(nextEvent(text));
+      if (gen === generation && text !== null) onEvent(nextEvent(text, new Date(), url));
     } catch (e) { console.warn("calendar", e.message); }
   };
   run();
