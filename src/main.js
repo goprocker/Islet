@@ -588,6 +588,8 @@ async function pollClipboard() {
 }
 ipcMain.on("copyClip", (_, i) => { const t = clipStore().text(i); if (t !== undefined) { lastClip = t; clipboard.writeText(t).catch(e => console.warn("clipboard", e.message)); } });
 ipcMain.on("pinClip", (_, i) => { clipStore().togglePin(i); sendClips(); });
+// the panel's search box: matched here against the full text (the view is cut to 160 chars)
+ipcMain.handle("clipMatches", (_, q) => clipStore().matches(typeof q === "string" ? q.slice(0, 1000) : ""));
 // saves answer { ok, value } or { ok: false, error } so the panel can say when an edit wasn't stored
 const saveResult = (what, fn) => { try { return { ok: true, value: fn() }; } catch (e) { console.warn(what, e.message); return { ok: false, error: e.code || e.message }; } };
 ipcMain.handle("saveNotes", (_, text) => saveResult("notes", () => saveNotes(app.getPath("userData"), text)));
