@@ -73,6 +73,23 @@ test("snippets: defaults, save, and junk filtered", () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+// #345: the default Clean install snippet has no POSIX-only syntax
+test("snippets: Clean install works in PowerShell 5.1 and cmd", () => {
+  const clean = dev.DEFAULT_SNIPPETS.find(s => s.name === "Clean install");
+  assert.equal(clean.text, "npm ci");
+  for (const s of dev.DEFAULT_SNIPPETS) assert.doesNotMatch(s.text, /&&|\|\||\brm -rf\b/, s.name);
+});
+
+test("snippets: a saved copy of the old default is upgraded, an edited one is kept", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "islet-snip-"));
+  const write = list => fs.writeFileSync(path.join(dir, "snippets.json"), JSON.stringify(list));
+  write([{ name: "Mine", text: "ls" }, { name: "Clean install", text: "rm -rf node_modules && npm ci" }]);
+  assert.deepEqual(dev.loadSnippets(dir), [{ name: "Mine", text: "ls" }, { name: "Clean install", text: "npm ci" }]);
+  write([{ name: "Clean install", text: "rm -rf node_modules && npm i" }]);
+  assert.deepEqual(dev.loadSnippets(dir), [{ name: "Clean install", text: "rm -rf node_modules && npm i" }]);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
 test("github: only new notifications, with page links", () => {
   const seen = new Map();
   const list = [{ id: "1", reason: "review_requested", repository: { full_name: "o/r" }, subject: { title: "Fix it", url: "https://api.github.com/repos/o/r/pulls/7" } }];
