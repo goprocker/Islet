@@ -26,6 +26,14 @@ test("transforms", () => {
   assert.strictEqual(run("title", "don't stop me now"), "Don't Stop Me Now");
   assert.strictEqual(run("title", "the user's guide"), "The User's Guide");
   assert.strictEqual(run("title", "'hello world'"), "'Hello World'");
+  // #324: capitals already inside a word are kept; short joining words stay lower-case
+  assert.strictEqual(run("title", "it's the iPhone of McDonald"), "It's the iPhone of McDonald");
+  assert.strictEqual(run("title", "NASA and USB-C cables"), "NASA and USB-C Cables");
+  assert.strictEqual(run("title", "a tale of two cities"), "A Tale of Two Cities");
+  assert.strictEqual(run("title", "what is it for"), "What Is It For"); // the last word is capitalised
+  assert.strictEqual(run("title", "part one: the end"), "Part One: The End");
+  assert.strictEqual(run("title", "HELLO WORLD"), "Hello World"); // all capitals is treated as lower-case
+  assert.strictEqual(run("title", "x-ray vision"), "X-Ray Vision");
   assert.strictEqual(run("trim", "  a   b \n\n\n\n c  "), "a b\n\nc");
   assert.strictEqual(run("oneLine", "a\n  b"), "a b");
   assert.strictEqual(run("sortLines", "b\na\nc"), "a\nb\nc");
