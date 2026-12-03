@@ -73,4 +73,4 @@ function run(id, text) {
   return r === null || r === text ? null : r;
 }
 
-module.exports = { available, run, cleanUrl };
+module.exports = { available, run, cleanUrl, json };

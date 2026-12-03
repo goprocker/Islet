@@ -53,6 +53,10 @@ test("decode: JWT, JSON, timestamps, base64, URL encoding", () => {
   assert.match(jwt.text, /"sub": "42"/);
   assert.match(jwt.text, /expired/);
   assert.equal(dev.decode('{"a":1}').text, '{\n  "a": 1\n}');
+  // #305: numbers keep their exact text, so a big ID copied back out is the same ID
+  assert.equal(dev.decode('{"id":9007199254740993,"big":1e400}').text, '{\n  "id": 9007199254740993,\n  "big": 1e400\n}');
+  const raw = t => Buffer.from(t).toString("base64url");
+  assert.match(dev.decode(`${b({ alg: "HS256" })}.${raw('{"uid":9007199254740993}')}.sig`).text, /"uid": 9007199254740993/);
   assert.equal(dev.decode("1700000000").kind, "time");
   assert.match(dev.decode("1700000000000").text, /^2023-11-14T22:13:20/);
   assert.equal(dev.decode("0123456789"), null);
@@ -62,6 +66,15 @@ test("decode: JWT, JSON, timestamps, base64, URL encoding", () => {
   assert.equal(dev.decode("just words"), null);
   assert.equal(dev.decode("abcdefgh"), null); // a plain word isn't base64
   assert.equal(dev.decode(""), null);
+});
+
+test("decode: without JSON.rawJSON, JSON that would lose a number is shown unchanged", () => {
+  const rawJSON = JSON.rawJSON;
+  try {
+    JSON.rawJSON = undefined;
+    assert.equal(dev.decode('{"id":9007199254740993}').text, '{"id":9007199254740993}');
+    assert.equal(dev.decode('{"a":1}').text, '{\n  "a": 1\n}'); // nothing to lose: still formatted
+  } finally { JSON.rawJSON = rawJSON; }
 });
 
 test("snippets: defaults, save, and junk filtered", () => {
