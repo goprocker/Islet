@@ -759,12 +759,13 @@ function openSearch() {
   win.focus();
   send("search");
 }
+const keys = require("./hotkeys").hotkeys(globalShortcut);
 let searchKey = false;
 function applySearchHotkey() {
-  if (config.universalSearch && !searchKey) {
-    searchKey = globalShortcut.register("Alt+Space", openSearch);
-    if (!searchKey) console.warn("Alt+Space is already taken by another app");
-  } else if (!config.universalSearch && searchKey) { globalShortcut.unregister("Alt+Space"); searchKey = false; }
+  const before = keys.notice();
+  if (config.universalSearch && !searchKey) searchKey = keys.register("Alt+Space", openSearch);
+  else if (!config.universalSearch) { if (searchKey) keys.unregister("Alt+Space"); else keys.forget("Alt+Space"); searchKey = false; } // off: no longer worth a warning
+  if (tray && keys.notice() !== before) buildMenu();
 }
 
 // ---- file shelf: hold files here, drag them out anywhere ----
@@ -1249,6 +1250,7 @@ function buildMenu() {
     { label: "Do Not Disturb", type: "checkbox", checked: dndActive(), click: toggleDnd },
     { label: "Show notifications", type: "checkbox", checked: config.notifications, click: () => { config.notifications = !config.notifications; saveConfig(); applyBanners(); } },
     ...(bannersMissed ? [{ label: `Windows banners still on for ${bannersMissed} apps (registry write blocked)`, enabled: false }] : []),
+    ...(keys.notice() ? [{ label: keys.notice(), enabled: false }] : []),
     { label: "Settings…", click: openSettings },
     { label: "Open settings file", click: () => shell.openPath(configPath()) },
     // the guide ships beside app.asar (extraResources); from source it is at the repo root
@@ -1337,9 +1339,10 @@ app.whenReady().then(() => {
   // resolution, scale or primary monitor changed with nothing plugged in. Sizes here are
   // already device-independent, so the zoom stays the size setting and isn't scaled again
   screen.on("display-metrics-changed", () => { buildMenu(); placeWindow(); });
-  globalShortcut.register("Control+Alt+N", () => send("toggle"));
-  globalShortcut.register("Control+Alt+M", nextScreen);
+  keys.register("Control+Alt+N", () => send("toggle"));
+  keys.register("Control+Alt+M", nextScreen);
   applySearchHotkey();
+  if (keys.notice()) buildMenu(); // the menu was built before the keys were tried
   refreshApps(); // ready before the first search
   refreshFiles().catch(e => console.warn("files", e.message));
   setInterval(() => refreshFiles().catch(e => console.warn("files", e.message)), 600000);
