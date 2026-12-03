@@ -64,3 +64,26 @@ test("config: the clock check used by settings save rejects what load rejects", 
   assert.strictEqual(clock("24:00"), false);
   assert.strictEqual(clock(""), false);
 });
+
+// #352: every outgoing request in the main-process modules has a timeout
+test("every fetch in src/ passes a timeout signal", () => {
+  const fs = require("fs"), path = require("path");
+  const dir = path.join(__dirname, "..", "src");
+  const missing = [];
+  for (const f of fs.readdirSync(dir).filter(f => f.endsWith(".js") && f !== "phone-drop.js")) { // phone-drop.js: page script for the phone
+    const src = fs.readFileSync(path.join(dir, f), "utf8");
+    for (const m of src.matchAll(/\bfetch\(/g)) {
+      // the call's arguments: up to the matching ")" (strings and template literals skipped)
+      let depth = 0, i = m.index + 5, quote = null;
+      for (; i < src.length; i++) {
+        const c = src[i];
+        if (quote) { if (c === "\\") i++; else if (c === quote) quote = null; continue; }
+        if (c === '"' || c === "'" || c === "`") quote = c;
+        else if (c === "(") depth++;
+        else if (c === ")" && --depth === 0) break;
+      }
+      if (!/\bsignal\s*:/.test(src.slice(m.index, i))) missing.push(`${f}:${src.slice(0, m.index).split("\n").length}`);
+    }
+  }
+  assert.deepStrictEqual(missing, []);
+});
