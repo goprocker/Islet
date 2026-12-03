@@ -7,7 +7,8 @@ const { execFile } = require("child_process");
 const fs = require("fs");
 const path = require("path");
 
-const cache = new Map();
+const { lru } = require("./lru");
+const cache = lru(300); // per app (and per phone app); the least recently used go first
 let index = null, indexAt = 0;
 
 // one PowerShell call: Start Menu apps + installed Store packages

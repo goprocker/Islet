@@ -131,3 +131,13 @@ test("github: newer activity on a known thread alerts once (#194)", () => {
   assert.equal(gh.fresh(n("2026-11-09T10:00:00Z", "mention"), seen).length, 0);
   assert.equal(seen.get("t1"), Date.parse("2026-11-11T10:00:00Z"));
 });
+
+// #358: seen GitHub threads are capped at the newest 1000
+test("github: seen threads are capped, newest kept, and a kept one still doesn't repeat", () => {
+  const seen = new Map();
+  const note = (id, day) => ({ id: String(id), reason: "mention", updated_at: new Date(Date.UTC(2026, 0, 1) + day * 864e5).toISOString(), repository: { full_name: "o/r" }, subject: { title: "t" } });
+  gh.fresh(Array.from({ length: 1200 }, (_, i) => note(i, i)), seen);
+  assert.strictEqual(seen.size, 1000);
+  assert.ok(seen.has("1199") && seen.has("200") && !seen.has("199"));
+  assert.deepStrictEqual(gh.fresh([note(1199, 1199)], seen), []);
+});

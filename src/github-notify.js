@@ -3,6 +3,7 @@
 const { execFile } = require("child_process");
 
 const POLL_MS = 3 * 60000;
+const MAX_SEEN = 1000;
 const REASON = {
   review_requested: "Review requested", ci_activity: "CI", mention: "Mentioned", team_mention: "Team mentioned",
   assign: "Assigned", author: "Activity", comment: "Comment", state_change: "State changed", security_alert: "Security alert",
@@ -24,6 +25,12 @@ function fresh(list, seen) {
     const m = api.match(/^https:\/\/api\.github\.com\/repos\/([^/]+\/[^/]+)\/(pulls|issues)\/(\d+)$/);
     const url = m ? `https://github.com/${m[1]}/${m[2] === "pulls" ? "pull" : "issues"}/${m[3]}` : repo ? `https://github.com/${repo}` : "";
     out.push({ id: n.id, repo, title: String(n.subject?.title || "").slice(0, 140), reason: REASON[n.reason] || "GitHub", url });
+  }
+  // Islet runs for weeks: keep only the newest threads (#358). One dropped this way would
+  // need to come back with an updated_at no newer than before to alert twice.
+  if (seen.size > MAX_SEEN) {
+    const keep = new Set([...seen].sort((a, b) => b[1] - a[1]).slice(0, MAX_SEEN).map(([id]) => id));
+    for (const id of seen.keys()) if (!keep.has(id)) seen.delete(id);
   }
   return out;
 }

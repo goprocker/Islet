@@ -35,3 +35,19 @@ test("get keeps separate lyrics for different lengths of one song", async () => 
     assert.strictEqual(urls.length, 2);
   } finally { global.fetch = realFetch; }
 });
+
+// #358: the song, icon and thread caches are capped
+test("lru keeps the most recently used entries up to its limit", () => {
+  const { lru } = require("../src/lru");
+  const c = lru(3);
+  c.set("a", 1).set("b", 2).set("c", 3);
+  assert.strictEqual(c.get("a"), 1); // a is now the most recent
+  c.set("d", 4);
+  assert.deepStrictEqual(["a", "b", "c", "d"].filter(k => c.has(k)), ["a", "c", "d"]);
+  c.set("c", 30); c.set("e", 5); // setting counts as a use too
+  assert.deepStrictEqual(["a", "c", "d", "e"].filter(k => c.has(k)), ["c", "d", "e"]); // a was the oldest use
+  assert.strictEqual(c.size, 3);
+  assert.strictEqual(c.get("c"), 30);
+  assert.strictEqual(c.get("missing"), undefined);
+  assert.ok(c.delete("c") && !c.has("c") && c.size === 2);
+});

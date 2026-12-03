@@ -17,8 +17,15 @@ const CODEX_DIR = path.join(os.homedir(), ".codex");
 const CODEX_HOOKS = path.join(CODEX_DIR, "hooks.json");
 const CODEX_EVENTS = ["SessionStart", "UserPromptSubmit", "PermissionRequest", "PostToolUse", "Stop", "SessionEnd"];
 
-// session id -> { status, at }
+// session id -> { status, at }. Entries quiet for a day are dropped (#358): Islet only shows
+// sessions whose transcript changed in the last 30 minutes, and a session that comes back
+// sends a new event, which sets its status again.
 const status = new Map();
+const STATUS_TTL = 24 * 3600e3;
+function remember(session, st, now = Date.now()) {
+  status.set(session, { status: st, at: now });
+  for (const [id, s] of status) if (now - s.at > STATUS_TTL) status.delete(id);
+}
 const pending = new Map(); // request id -> { res, timer }
 // Codex has no transcript Islet reads, so its sessions are kept from the hooks:
 // session id -> { cwd, status, at, actions: [{ tool, toolInput, text, time }] } (newest first)
@@ -93,7 +100,7 @@ function start({ onStatus, onPermission, onPermissionGone, onBuild, permissionWa
   // a request answered anywhere (notch, terminal, timeout) means Claude is working again
   const gone = id => {
     const p = pending.get(id);
-    if (p && status.get(p.session)?.status === "waiting") { status.set(p.session, { status: "working", at: Date.now() }); onStatus(p.session, "working"); }
+    if (p && status.get(p.session)?.status === "waiting") { remember(p.session, "working"); onStatus(p.session, "working"); }
     onPermissionGone(id);
   };
   const server = http.createServer((req, res) => {
@@ -116,7 +123,7 @@ function start({ onStatus, onPermission, onPermissionGone, onBuild, permissionWa
       let e; try { e = JSON.parse(text); } catch { res.writeHead(400).end(); return; }
       if (!validEvent(e)) { res.writeHead(400).end(); return; }
       const st = statusFor(e.event, e.message);
-      status.set(e.session, { status: st, at: Date.now() });
+      remember(e.session, st);
       if (e.agent === "codex") trackCodex(e, st);
       const b = onBuild && buildEvent(e);
       if (b) onBuild(b);
@@ -157,7 +164,7 @@ function settle(id, decision, onGone) {
 }
 function answer(id, decision, onGone) {
   const p = pending.get(id);
-  if (p) status.set(p.session, { status: "working", at: Date.now() });
+  if (p) remember(p.session, "working");
   settle(id, decision === "allow" || decision === "deny" ? decision : null, onGone);
 }
 
@@ -263,4 +270,4 @@ function uninstall() {
   }
 }
 
-module.exports = { start, answer, status, codex, install, uninstall, fixPermissionTimeouts, installed, installedBefore, buildEvent, pickSessions, summarize, ensureToken: hookAuth.ensureToken };
+module.exports = { start, answer, status, remember, codex, install, uninstall, fixPermissionTimeouts, installed, installedBefore, buildEvent, pickSessions, summarize, ensureToken: hookAuth.ensureToken };
