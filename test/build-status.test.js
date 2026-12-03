@@ -102,3 +102,19 @@ test("bridge lets a failed tool call override a success summary or empty output"
   assert.equal(npm("# pass 4\n# fail 0", false).state, "pass");
   assert.equal(npm("# pass 4\n# fail 0").state, "pass");
 });
+
+// #322: "make" is a build only when it's the program being run
+test("make inside arguments or quoted text isn't a build", () => {
+  for (const c of ['git commit -m "make the badge work"', "git commit -m 'make it'", "echo make", "node make.js", "grep -r make ."]) assert.equal(build.kind(c), "", c);
+  for (const c of ["make", "make -j8 all", "cd build && make", "CC=clang make install", "mingw32-make.exe", "nmake /f Makefile", "make test-build | tee log"]) assert.equal(build.kind(c), "build", c);
+});
+
+// #323: prose that mentions "failed" doesn't fail a build that exited 0
+test("only failure banners fail a build, not the word failed", () => {
+  assert.deepEqual(build.result("Retried 2 failed downloads\nDone in 3s"), { ok: true, passed: null, failed: null });
+  assert.equal(build.result("0 failed requests, all good").ok, true);
+  for (const banner of ["BUILD FAILED in 3s", "src/a.ts(3,1): error TS2345: Argument of type", "npm ERR! code ELIFECYCLE", "Failed to compile.", "error[E0308]: mismatched types", "Error: Cannot find module 'x'", "FAILURE: Build failed with an exception.", "[ERROR] COMPILATION ERROR :", "ERROR: failed to solve"]) {
+    assert.equal(build.result(banner).ok, false, banner);
+  }
+  assert.equal(build.result("Retried 2 failed downloads", true).ok, false); // a non-zero exit still fails it
+});
