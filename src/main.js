@@ -1305,9 +1305,14 @@ app.whenReady().then(() => {
   startScreenshots();
   startAgentUpdates();
   // GitHub notifications through the gh CLI; quiet when gh isn't installed or signed in
-  if (config.githubNotify !== false) githubNotify.start(list => send("github", list));
+  // The notch keeps GitHub quiet during Do Not Disturb; what it held back is counted in the
+  // "While you were away" summary like other notifications (#343)
+  if (config.githubNotify !== false) githubNotify.start(list => { if (dndActive()) missed.add("GitHub", list.length); send("github", list); });
   // Actions runs, PR checks and deployments in the repos the agents work in (#219)
-  if (config.githubLive !== false) ghActivity.start(() => [...knownCwds], u => send("ghLive", u));
+  if (config.githubLive !== false) ghActivity.start(() => [...knownCwds], u => {
+    if (dndActive()) missed.add("GitHub", (u?.finished || []).filter(a => a.state !== "skip").length);
+    send("ghLive", u);
+  });
   startDevices();
   applyServices(); // remember what the services started with
   setInterval(readClaude, 2000);
