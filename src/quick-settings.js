@@ -43,4 +43,19 @@ function action(kind, value) {
   return tile ? { kind, uri: tile.uri } : null;
 }
 
-module.exports = { TILES, state, action };
+// What to say after "radios.ps1 toggle <kind>" from search (#359). "No Wi-Fi found" only
+// when the script itself says the radio is missing; any other failure (scripts blocked by
+// policy, a WinRT error) says it couldn't change it, with the reason PowerShell gave.
+function toggleMessage(kind, code, stdout, stderr) {
+  const name = kind === "wifi" ? "Wi-Fi" : "Bluetooth";
+  let r = null;
+  try { r = JSON.parse(String(stdout || "").trim().split(/\r?\n/).pop()); } catch {}
+  if (typeof r?.error === "string" && /^no /i.test(r.error)) return `No ${name} found on this PC`;
+  if (code === 0 && typeof r?.[kind] === "string") return `${name} turned ${r[kind].toLowerCase()}`;
+  // PowerShell's first error line, without the "C:\...\radios.ps1 : " it starts with
+  const line = String(stderr || "").split(/\r?\n/).map(l => l.trim()).find(Boolean);
+  const reason = line ? line.replace(/^.*?\.ps1\s*:\s*/i, "").slice(0, 160) : code ? `PowerShell exited with code ${code}` : "radios.ps1 gave no answer";
+  return `Couldn't change ${name}: ${reason}`;
+}
+
+module.exports = { TILES, state, action, toggleMessage };

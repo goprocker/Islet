@@ -640,14 +640,11 @@ ipcMain.handle("search", (_, q) => {
 function toggleRadio(kind) {
   const name = kind === "wifi" ? "Wi-Fi" : "Bluetooth";
   const p = spawn("powershell.exe", [...PS, path.join(__dirname, "radios.ps1"), "toggle", kind], { windowsHide: true });
-  let out = "";
+  let out = "", err = "", failed = false;
   p.stdout.on("data", d => { out += d; });
-  p.on("error", e => send("searchDone", `Couldn't change ${name}: ${e.message}`));
-  p.on("exit", () => {
-    let r = null;
-    try { r = JSON.parse(out.trim()); } catch {}
-    send("searchDone", r?.[kind] ? `${name} turned ${String(r[kind]).toLowerCase()}` : `No ${name} found on this PC`);
-  });
+  p.stderr.on("data", d => { if (err.length < 4000) err += d; });
+  p.on("error", e => { failed = true; send("searchDone", `Couldn't change ${name}: ${e.message}`); });
+  p.on("close", code => { if (!failed) send("searchDone", quickSettings.toggleMessage(kind, code, out, err)); });
 }
 // ---- quick settings panel: radio tiles, volume and brightness sliders ----
 function runScript(file, args) {
