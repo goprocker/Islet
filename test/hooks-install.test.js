@@ -120,3 +120,40 @@ test("current hooks and unreadable files are left alone by the timeout fix", () 
     assert.strictEqual(read(".codex/hooks.json"), before);
   });
 });
+
+// #360: settings files are replaced through a temp file, never rewritten in place
+const leftovers = dir => fs.readdirSync(dir).filter(f => f.endsWith(".islet-tmp"));
+
+test("install and uninstall replace the file whole and leave no temp file", () => {
+  withHome({ ".claude/settings.json": JSON.stringify({ model: "x" }) }, (bridge, read) => {
+    const dir = path.join(os.homedir(), ".claude");
+    bridge.install();
+    assert.strictEqual(JSON.parse(read(".claude/settings.json")).model, "x");
+    assert.deepStrictEqual(leftovers(dir), []);
+    bridge.uninstall();
+    assert.deepStrictEqual(JSON.parse(read(".claude/settings.json")), { model: "x" });
+    assert.deepStrictEqual(leftovers(dir), []);
+  });
+});
+
+test("a write that fails midway leaves the original settings file whole", () => {
+  const original = JSON.stringify({ model: "x", hooks: {} }, null, 2);
+  withHome({ ".claude/settings.json": original }, (bridge, read) => {
+    const realWrite = fs.writeSync;
+    fs.writeSync = () => { throw Object.assign(new Error("disk full"), { code: "ENOSPC" }); };
+    try { assert.throws(() => bridge.install(), /disk full/); } finally { fs.writeSync = realWrite; }
+    assert.strictEqual(read(".claude/settings.json"), original);
+    assert.deepStrictEqual(leftovers(path.join(os.homedir(), ".claude")), []);
+  });
+});
+
+test("a symlinked settings file stays a link, and its target is updated", { skip: process.platform === "win32" && "symlinks need admin on Windows" }, () => {
+  withHome({ "dotfiles/claude.json": JSON.stringify({ model: "x" }) }, bridge => {
+    const home = os.homedir();
+    fs.mkdirSync(path.join(home, ".claude"));
+    fs.symlinkSync(path.join(home, "dotfiles/claude.json"), path.join(home, ".claude/settings.json"));
+    bridge.install();
+    assert.ok(fs.lstatSync(path.join(home, ".claude/settings.json")).isSymbolicLink());
+    assert.ok(JSON.parse(fs.readFileSync(path.join(home, "dotfiles/claude.json"), "utf8")).hooks.Stop);
+  });
+});
