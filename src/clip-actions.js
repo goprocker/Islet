@@ -12,6 +12,28 @@ const joined = (t, f) => { const r = f(words(t)); return r ? r : null; };
 const lines = t => t.split(/\r?\n/);
 const isUrl = t => /^https?:\/\/\S+$/i.test(t.trim());
 
+// Title Case (#324): a word that already has a capital after its first letter (NASA, iPhone,
+// McDonald, USB) is kept as written; other words get a capital first letter. Short joining
+// words (a, of, the...) stay lower-case unless they start or end the text or follow ":", ".",
+// "!", "?" or a dash. Text in all capitals is treated as lower-case first, so "HELLO WORLD"
+// still becomes "Hello World".
+const SMALL = new Set("a an and as at but by for from if in into nor of off on onto or per so than the to up via vs with yet".split(" "));
+const WORD = /[\p{L}\p{M}\p{N}]+(?:['\u2019][\p{L}\p{M}\p{N}]+)*/gu;
+function titleCase(t) {
+  const text = /\p{Ll}/u.test(t) ? t : t.toLowerCase();
+  const found = [...text.matchAll(WORD)];
+  const last = found.length - 1;
+  return text.replace(WORD, (w, at) => {
+    if (/\p{Lu}/u.test([...w].slice(1).join(""))) return w; // NASA, iPhone, McDonald
+    const lower = w.toLowerCase();
+    const n = found.findIndex(m => m.index === at);
+    const before = text.slice(0, at).replace(/[\s"'(\[\u2018\u201c]+$/u, "");
+    const starts = n === 0 || n === last || /[:.!?\u2013\u2014]$/u.test(before);
+    if (SMALL.has(lower) && !starts) return lower;
+    return lower.replace(/^\p{L}/u, c => c.toUpperCase());
+  });
+}
+
 function cleanUrl(t) {
   let u;
   try { u = new URL(t.trim()); } catch { return null; }
@@ -50,7 +72,7 @@ const ACTIONS = [
   { id: "oneLine", label: "One line", when: t => /\n/.test(t), run: t => t.replace(/\s+/g, " ").trim() },
   { id: "upper", label: "UPPER", when: t => !isUrl(t), run: t => t.toUpperCase() },
   { id: "lower", label: "lower", when: t => !isUrl(t), run: t => t.toLowerCase() },
-  { id: "title", label: "Title Case", when: t => !isUrl(t), run: t => t.toLowerCase().replace(/(^|[\s\-(["]|(?<![\p{L}\p{M}\p{N}])')(\p{L})/gu, (_, a, b) => a + b.toUpperCase()) },
+  { id: "title", label: "Title Case", when: t => !isUrl(t), run: titleCase },
   { id: "camel", label: "camelCase", when: t => t.length <= 200 && !isUrl(t), run: t => joined(t, ws => ws.map((w, i) => i ? cap(w) : w).join("")) },
   { id: "snake", label: "snake_case", when: t => t.length <= 200 && !isUrl(t), run: t => joined(t, ws => ws.join("_")) },
   { id: "kebab", label: "kebab-case", when: t => t.length <= 200 && !isUrl(t), run: t => joined(t, ws => ws.join("-")) },
