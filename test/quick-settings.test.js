@@ -74,3 +74,14 @@ test("quick settings know the lid tile", () => {
   assert.strictEqual(state(null, null, true).lid, true);
   assert.strictEqual(state(null, null).lid, null);
 });
+
+// #359: a failed toggle says why, and "No Wi-Fi found" only when the script says so
+test("toggle message: success, missing radio, and real errors", () => {
+  const { toggleMessage } = require("../src/quick-settings");
+  assert.strictEqual(toggleMessage("wifi", 0, '{"wifi":"Off","bluetooth":"On","airplane":false}\r\n', ""), "Wi-Fi turned off");
+  assert.strictEqual(toggleMessage("bluetooth", 1, '{"error":"no bluetooth radio"}\r\n', ""), "No Bluetooth found on this PC");
+  const blocked = "C:\\Program Files\\Islet\\resources\\app\\src\\radios.ps1 : File C:\\...\\radios.ps1 cannot be loaded because running scripts is disabled on this system.\r\nAt line:1 char:1\r\n";
+  assert.strictEqual(toggleMessage("wifi", 1, "", blocked), "Couldn't change Wi-Fi: File C:\\...\\radios.ps1 cannot be loaded because running scripts is disabled on this system.");
+  assert.strictEqual(toggleMessage("wifi", 1, "", ""), "Couldn't change Wi-Fi: PowerShell exited with code 1");
+  assert.strictEqual(toggleMessage("wifi", 0, "not json", ""), "Couldn't change Wi-Fi: radios.ps1 gave no answer");
+});
