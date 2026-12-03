@@ -21,6 +21,14 @@ function fill(s, since) {
   if (fresh(field("accentColor"))) field("accentColor").value = fixed ? s.accent : "#bf8cff";
   const mode = form.querySelector(`[name="accentMode"][value="${fixed ? "fixed" : "album"}"]`);
   if (fresh(mode)) mode.checked = true;
+  drawHooksProblem(s);
+}
+
+// the hook bridge couldn't start (#349): say so under the Connect switch
+function drawHooksProblem(s) {
+  const p = document.getElementById("hooksProblem");
+  p.hidden = !s.hooksProblem;
+  p.textContent = s.hooksProblem ? `Agent status isn't working: ${s.hooksProblem}. Restart Islet to try again.` : "";
 }
 
 function collect() {
