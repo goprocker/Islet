@@ -34,3 +34,28 @@ test("links: a failed save throws and keeps the stored list", () => {
   assert.throws(() => saveLinks(dir, [{ url: "https://b.com" }]));
   assert.deepStrictEqual(loadLinks(dir).map(l => l.url), ["https://a.com/"]);
 });
+
+// #361: shortcuts another app already owns are reported, not silently dropped
+test("hotkeys that couldn't be registered are named for the tray menu", () => {
+  const { hotkeys } = require("../src/hotkeys");
+  const owned = new Set(["Control+Alt+N"]);
+  const fake = { register: a => !owned.has(a), unregister() {} };
+  const warn = console.warn; console.warn = () => {};
+  try {
+    const keys = hotkeys(fake);
+    assert.strictEqual(keys.register("Control+Alt+M", () => {}), true);
+    assert.strictEqual(keys.notice(), null);
+    assert.strictEqual(keys.register("Control+Alt+N", () => {}), false);
+    assert.strictEqual(keys.register("Alt+Space", () => {}), true);
+    assert.strictEqual(keys.notice(), "Shortcut taken by another app: Ctrl+Alt+N");
+    owned.add("Alt+Space");
+    keys.unregister("Alt+Space");
+    assert.strictEqual(keys.register("Alt+Space", () => {}), false);
+    assert.strictEqual(keys.notice(), "Shortcut taken by another app: Ctrl+Alt+N, Alt+Space");
+    keys.forget("Alt+Space"); // search turned off
+    owned.delete("Control+Alt+N");
+    assert.strictEqual(keys.register("Control+Alt+N", () => {}), true); // the other app let go
+    assert.strictEqual(keys.notice(), null);
+    assert.strictEqual(hotkeys({ register() { throw new Error("bad accelerator"); } }).register("X", () => {}), false);
+  } finally { console.warn = warn; }
+});
