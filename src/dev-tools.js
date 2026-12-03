@@ -33,9 +33,11 @@ const DEV_PORT = p => (p >= 3000 && p <= 9999) || p === 80 || p === 443 || p ===
 function parseNetstat(text) {
   const seen = new Map();
   for (const line of String(text || "").split(/\r?\n/)) {
-    const m = line.trim().match(/^TCP\s+\S*?[:.](\d+)\s+\S+\s+LISTENING\s+(\d+)$/i);
-    if (!m) continue;
-    const port = +m[1], pid = +m[2];
+    // the state is written in the system language (ABHÖREN, ÉCOUTE...), so a socket also counts
+    // as listening when it has no remote end: 0.0.0.0:0 or [::]:0 (#304)
+    const m = line.trim().match(/^TCP\s+\S*?[:.](\d+)\s+(\S+)\s+(.+?)\s+(\d+)$/i);
+    if (!m || !(/^LISTENING$/i.test(m[3]) || /^(0\.0\.0\.0|\[::\]):0$/.test(m[2]))) continue;
+    const port = +m[1], pid = +m[4];
     if (pid > 4 && DEV_PORT(port) && !seen.has(port)) seen.set(port, { port, pid });
   }
   return [...seen.values()].sort((a, b) => a.port - b.port);

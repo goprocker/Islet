@@ -41,6 +41,15 @@ test("ports: dev listeners only, one per port, with process names", () => {
     "  TCP    0.0.0.0:8080           0.0.0.0:0              LISTENING       4",
   ].join("\r\n");
   assert.deepEqual(dev.parseNetstat(net), [{ port: 3000, pid: 4242 }, { port: 5173, pid: 5151 }]);
+  // #304: German Windows writes the state as ABHÖREN; a listener is still found by its empty remote end
+  const de = [
+    "  Proto  Lokale Adresse         Remoteadresse          Status           PID",
+    "  TCP    0.0.0.0:3000           0.0.0.0:0              ABH\u00d6REN         4242",
+    "  TCP    [::]:5173              [::]:0                 ABH\u00d6REN         5151",
+    "  TCP    127.0.0.1:3000         127.0.0.1:51000        HERGESTELLT      9999",
+    "  TCP    127.0.0.1:8080         127.0.0.1:8081         WARTEND          7777",
+  ].join("\r\n");
+  assert.deepEqual(dev.parseNetstat(de), [{ port: 3000, pid: 4242 }, { port: 5173, pid: 5151 }]);
   const names = dev.parseTasklist('"node.exe","4242","Console","1","50,000 K"\r\n"vite.exe","5151","Console","1","1 K"');
   assert.equal(names.get(4242), "node.exe");
   assert.equal(names.get(5151), "vite.exe");
