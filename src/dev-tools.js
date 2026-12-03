@@ -3,6 +3,8 @@
 // functions that run programs take the runner as an argument.
 const fs = require("fs");
 const path = require("path");
+// formats JSON keeping every number's original text (#305); null when it can't do that
+const { json: exactJson } = require("./clip-actions");
 
 // ---- git ----
 // `git status --porcelain=v2 --branch` -> { branch, ahead, behind, files: [{ code, file }] }
@@ -66,12 +68,14 @@ function decode(input) {
       const head = JSON.parse(b64url(jwt[1])), body = JSON.parse(b64url(jwt[2]));
       let note = "";
       if (typeof body.exp === "number") note = `\nexpires ${new Date(body.exp * 1000).toISOString()}${body.exp * 1000 < Date.now() ? " (expired)" : ""}`;
-      return { kind: "jwt", title: `JWT · ${head.alg || "?"}`, text: JSON.stringify(body, null, 2) + note };
+      return { kind: "jwt", title: `JWT · ${head.alg || "?"}`, text: (exactJson(b64url(jwt[2]), 2) ?? b64url(jwt[2])) + note };
     } catch {}
   }
   // JSON object or array
   if (/^[[{]/.test(s)) {
-    try { return { kind: "json", title: "JSON", text: JSON.stringify(JSON.parse(s), null, 2) }; } catch {}
+    // an ID like 9007199254740993 must not come back rounded; if the numbers can't be kept
+    // exactly, the text is shown as it was rather than changed
+    try { JSON.parse(s); return { kind: "json", title: "JSON", text: exactJson(s, 2) ?? s }; } catch {}
   }
   // Unix time in seconds or milliseconds (2001..2286)
   if (/^\d{10}(\d{3})?$/.test(s)) {
