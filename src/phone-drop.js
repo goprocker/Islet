@@ -9,6 +9,7 @@ const crypto = require("crypto");
 
 const LIFETIME = 10 * 60 * 1000;
 const MAX_FILE = 2 * 1024 ** 3;
+const LIMIT = `${MAX_FILE / 1024 ** 3} GB`; // what the phone page says when a file is over MAX_FILE (#348)
 let server = null, session = "", secret = "", stopTimer = null, url = "", starting = null, abortStart = null;
 const connections = new Set(), nonces = new Set();
 
@@ -58,7 +59,7 @@ function sha(m){const l=m.length,n=((l+9+63)>>6)<<6,b=new Uint8Array(n);b.set(m)
 function hmac(k,m){const i=new Uint8Array(64),o=new Uint8Array(64);i.fill(54);o.fill(92);k.forEach((x,n)=>{i[n]^=x;o[n]^=x});const inner=new Uint8Array(64+m.length);inner.set(i);inner.set(m,64);const ih=sha(inner),outer=new Uint8Array(96);outer.set(o);outer.set(ih,64);return sha(outer)}
 async function signed(rel,options={}){const u=new URL(rel,location.href),nonce=hx(crypto.getRandomValues(new Uint8Array(16))),method=options.method||"GET",target=u.pathname+u.search,p=hx(hmac(bytes(hex),enc.encode(nonce+"\\n"+method+"\\n"+target)));return fetch(u,{...options,headers:{...(options.headers||{}),"X-Islet-Nonce":nonce,"X-Islet-Proof":p}})}
 async function load(){const r=await signed("list");if(!r.ok)return;const list=await r.json(),ul=document.getElementById("files");for(const f of list){const li=document.createElement("li"),b=document.createElement("button");b.textContent=f.name;b.onclick=async()=>{const x=await signed("f/"+f.id);if(!x.ok)return;const a=document.createElement("a");a.href=URL.createObjectURL(await x.blob());a.download=f.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};li.append(b);ul.append(li)}}
-document.getElementById("f").onchange=async e=>{const s=document.getElementById("s"),list=[...e.target.files],bad=[];let ok=0;for(const f of list){s.textContent="Sending "+f.name+"...";try{const r=await signed("up?name="+encodeURIComponent(f.name),{method:"POST",body:f});if(r.ok)ok++;else bad.push(f.name)}catch{bad.push(f.name)}}s.textContent=bad.length?"Couldn't send "+bad.join(", ")+(ok?" ("+ok+" sent)":"")+". Pick again to retry.":(ok>1?"Sent "+ok+" files":"Sent "+list[0].name);e.target.value=""};load()</script></body></html>`;
+document.getElementById("f").onchange=async e=>{const s=document.getElementById("s"),list=[...e.target.files],bad=[];let ok=0;for(const f of list){if(f.size>${MAX_FILE}){bad.push(f.name+" (too large, max ${LIMIT})");continue}s.textContent="Sending "+f.name+"...";try{const r=await signed("up?name="+encodeURIComponent(f.name),{method:"POST",body:f});if(r.ok)ok++;else bad.push(f.name+(r.status===413?" (too large, max ${LIMIT})":""))}catch{bad.push(f.name)}}s.textContent=bad.length?"Couldn't send "+bad.join(", ")+(ok?" ("+ok+" sent)":"")+". Pick again to retry.":(ok>1?"Sent "+ok+" files":"Sent "+list[0].name);e.target.value=""};load()</script></body></html>`;
 
 function start({ dir, shelf, onFile, lifetime = LIFETIME }) {
   clearTimeout(stopTimer);
@@ -163,4 +164,4 @@ function stop() {
   server = null; starting = null; url = ""; session = ""; secret = "";
 }
 
-module.exports = { start, stop, lanAddress, safeName, freePath, proof };
+module.exports = { start, stop, lanAddress, safeName, freePath, proof, page, MAX_FILE };
