@@ -57,7 +57,7 @@ if (!app.requestSingleInstanceLock()) app.exit(0);
 app.on("second-instance", () => (welcomePending ? openWelcome() : openSettings()));
 
 // ---- settings (userData/config.json) ----
-const { checkConfig, clock } = require("./config-check");
+const { checkConfig, clock, calendarLink } = require("./config-check");
 const devTools = require("./dev-tools");
 const githubNotify = require("./github-notify");
 const ghActivity = require("./gh-activity");
@@ -947,6 +947,7 @@ ipcMain.handle("settings:save", (_, v) => {
   // only known keys, each checked; the form can't write anything else
   const str = (x, max = 2000) => (typeof x === "string" ? x.trim().slice(0, max) : "");
   const time = x => (clock(x) ? x : "");
+  const ics = calendarLink(v.calendarIcsUrl); // a link that isn't one keeps the previous link (#334)
   const next = {
     ...config,
     size: ["compact", "normal", "large"].includes(v.size) ? v.size : "normal",
@@ -958,7 +959,7 @@ ipcMain.handle("settings:save", (_, v) => {
     permissionWaitSeconds: Math.min(24, Math.max(0, Math.round(Number(v.permissionWaitSeconds) || 0))),
     lyrics: !!v.lyrics, spotifyClientId: str(v.spotifyClientId, 100),
     weatherCity: str(v.weatherCity, 100), weatherUnit: v.weatherUnit === "F" ? "F" : "C",
-    calendarIcsUrl: /^(https?|webcal):\/\//i.test(str(v.calendarIcsUrl)) ? str(v.calendarIcsUrl).replace(/^webcal:/i, "https:") : "",
+    calendarIcsUrl: ics.ok ? ics.url : config.calendarIcsUrl,
     downloadsFolder: str(v.downloadsFolder, 500), clipboardHistory: !!v.clipboardHistory, volumeHud: !!v.volumeHud, focusDnd: !!v.focusDnd, universalSearch: !!v.universalSearch,
     screenshotShelf: !!v.screenshotShelf, agentUpdates: !!v.agentUpdates,
   };
@@ -970,7 +971,7 @@ ipcMain.handle("settings:save", (_, v) => {
   // a hooks file Islet can't read is reported in the settings window ("Couldn't save: …")
   if (!!v.hooks !== bridge.installed()) { try { v.hooks ? bridge.install() : bridge.uninstall(); } finally { buildMenu(); } }
   buildMenu();
-  return settingsView();
+  return ics.ok ? settingsView() : { ...settingsView(), warning: ics.error };
 });
 
 // ---- welcome window: first run changes nothing on the PC until Continue ----

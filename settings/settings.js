@@ -38,12 +38,12 @@ async function save() {
   try {
     saved = await window.settings.save(collect());
     if (mine === saves) fill(saved, since); // a newer save's answer is still to come
-    status.textContent = "Saved.";
+    status.textContent = saved.warning || "Saved."; // e.g. a calendar link that was refused
   } catch (e) {
     status.textContent = `Couldn't save: ${e.message}`;
   }
   clearTimeout(form._t);
-  form._t = setTimeout(() => (status.textContent = ""), 2000);
+  form._t = setTimeout(() => (status.textContent = ""), status.textContent === "Saved." ? 2000 : 6000); // time to read a reason
 }
 // before the settings have loaded the form is mostly empty: saving it would wipe them
 form.addEventListener("change", () => { if (loaded) save(); else changedEarly = true; });
