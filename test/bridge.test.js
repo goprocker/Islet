@@ -142,3 +142,16 @@ test("blank or unknown permission input falls back to the agent UI", () => {
   assert.strictEqual(res.writableEnded, true);
   assert.deepStrictEqual(permissions, []);
 });
+
+// #358: hook status entries don't pile up for as long as Islet runs
+test("session status quiet for a day is dropped, recent ones stay", () => {
+  const bridge = require("../src/claude-bridge");
+  const day = 24 * 3600e3, now = Date.now();
+  bridge.remember("old-ended", "ended", now - day - 1000);
+  bridge.remember("old-done", "done", now - day - 1);
+  bridge.remember("recent", "done", now - day + 60000);
+  bridge.remember("new", "working", now);
+  assert.ok(!bridge.status.has("old-ended") && !bridge.status.has("old-done"));
+  assert.strictEqual(bridge.status.get("recent").status, "done");
+  assert.strictEqual(bridge.status.get("new").status, "working");
+});

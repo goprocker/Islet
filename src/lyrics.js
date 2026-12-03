@@ -1,7 +1,8 @@
 // Time-synced lyrics from lrclib.net (free, no key). Only title, artist and
-// duration are sent. Results are cached per song for the session.
+// duration are sent. Results are cached per song, for the last 200 songs played.
+const { lru } = require("./lru");
 const UA = { "User-Agent": "Islet (https://github.com/goprocker/Islet)" };
-const cache = new Map();
+const cache = lru(200);
 
 // "[01:02.50] words" -> { t: 62.5, line: "words" }; a repeated line can carry several
 // stamps ("[00:10.00][00:20.00] words"), one entry each. Sorted: the page stops scanning
