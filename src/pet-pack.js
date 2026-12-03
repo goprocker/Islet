@@ -13,8 +13,19 @@ const IMAGE = /\.(webp|png)$/i;
 const MAX_ENTRIES = 64;
 const MAX_UNZIPPED = 64 * 1024 * 1024;
 
-// a pet id that is safe as a folder name
-const safeId = s => String(s || "").toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "pet";
+// A pet id that is safe as a folder name: lower-case a-z, 0-9 and "-". An id written only in
+// those (after case) keeps its old folder. One with other letters (ねこ, Пёс, café) gets a
+// short hash of the whole id added, so two such pets never share a folder (#288) while the
+// same pack imported again lands in the same one. A Windows device name (con, nul...) is avoided.
+const crypto = require("crypto");
+const DEVICE = /^(con|prn|aux|nul|com\d|lpt\d)$/;
+function safeId(s) {
+  const raw = String(s || "").normalize("NFC").toLowerCase().trim();
+  const ascii = raw.replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "");
+  const id = /^[\x00-\x7f]*$/.test(raw) ? ascii.slice(0, 60) // unchanged from before
+    : `${ascii.slice(0, 51).replace(/-+$/, "") || "pet"}-${crypto.createHash("sha256").update(raw).digest("hex").slice(0, 8)}`;
+  return !id ? "pet" : DEVICE.test(id) ? `${id}-pet` : id;
+}
 
 // PNG and WebP keep their size in the first bytes; anything else is refused
 function imageSize(buf) {

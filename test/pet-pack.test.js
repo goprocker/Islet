@@ -47,7 +47,29 @@ test("bad packs are refused with a readable reason", () => {
   assert.throws(() => readPack(pack({ id: "a", spritesheetPath: "s.png" }, png(100, 100))), /should be 1536x1872/);
   assert.throws(() => readPack(pack({ id: "a", spriteVersionNumber: 2, spritesheetPath: "s.png" }, png(1536, 1872))), /1536x2288 for a v2/);
   assert.strictEqual(safeId("../../evil"), "evil");
+  // #288: non-Latin ids get distinct, stable, Windows-safe folders
+  const cat = safeId("ねこ"), dog = safeId("Пёс");
+  assert.notStrictEqual(cat, dog);
+  assert.strictEqual(safeId("ねこ"), cat); // the same pack imported again goes to the same folder
+  for (const id of [cat, dog, safeId("café"), safeId("நாய்")]) assert.match(id, /^[a-z0-9-]{1,60}$/);
+  assert.match(safeId("café"), /^caf-[0-9a-f]{8}$/);
+  assert.strictEqual(safeId("Clawd"), "clawd"); // ASCII ids keep the folder they had
+  assert.strictEqual(safeId("con"), "con-pet");
+  assert.strictEqual(safeId(""), "pet");
   assert.strictEqual(loadPack(os.tmpdir(), ""), null);
+});
+
+test("two non-Latin pets install side by side, and re-importing one updates it in place (#288)", async () => {
+  const pets = fs.mkdtempSync(path.join(os.tmpdir(), "pets-"));
+  const cat = await importPack(path.join(pack({ id: "ねこ", displayName: "ねこ", spritesheetPath: "s.png" }, png(1536, 1872)), "pet.json"), pets);
+  const dog = await importPack(path.join(pack({ id: "Пёс", displayName: "Пёс", spritesheetPath: "s.png" }, png(1536, 1872)), "pet.json"), pets);
+  assert.notStrictEqual(cat.id, dog.id);
+  assert.strictEqual(loadPack(pets, cat.id).name, "ねこ");
+  assert.strictEqual(loadPack(pets, dog.id).name, "Пёс");
+  const again = await importPack(path.join(pack({ id: "ねこ", displayName: "ねこ v2", spritesheetPath: "s.png" }, png(1536, 1872)), "pet.json"), pets);
+  assert.strictEqual(again.id, cat.id);
+  assert.strictEqual(fs.readdirSync(pets).length, 2);
+  assert.strictEqual(loadPack(pets, cat.id).name, "ねこ v2");
 });
 
 test("moods map to sprite rows and frames step at 8 fps", () => {
