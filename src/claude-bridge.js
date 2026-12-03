@@ -188,6 +188,23 @@ function readJson(file) {
   if (!s || typeof s !== "object" || Array.isArray(s) || !lists) throw new Error(`${file} doesn't look like a hooks settings file. Islet left it unchanged.`);
   return s;
 }
+// Written to a temp file next to it, flushed, then renamed over the original (like
+// config.json), so a crash or power loss mid-write never leaves the agent a half file it
+// refuses to start with. A symlinked settings file (dotfiles) stays a link: its target is
+// what gets replaced.
+function writeJson(file, data) {
+  let real = file;
+  try { real = fs.realpathSync(file); } catch {} // not there yet: write it where asked
+  const tmp = `${real}.islet-tmp`;
+  try {
+    const fd = fs.openSync(tmp, "w");
+    try { fs.writeSync(fd, JSON.stringify(data, null, 2)); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+    fs.renameSync(tmp, real);
+  } catch (e) {
+    try { fs.rmSync(tmp, { force: true }); } catch {}
+    throw e;
+  }
+}
 const targets = () => [
   { file: SETTINGS, events: EVENTS, arg: "" },
   ...(fs.existsSync(CODEX_DIR) ? [{ file: CODEX_HOOKS, events: CODEX_EVENTS, arg: " codex" }] : []),
@@ -222,7 +239,7 @@ function install() {
       });
       s.hooks[ev] = list;
     }
-    fs.writeFileSync(t.file, JSON.stringify(s, null, 2));
+    writeJson(t.file, s);
   }
 }
 // Older Islet versions gave the PermissionRequest hook a 5 s timeout, shorter than the time
@@ -245,7 +262,7 @@ function fixPermissionTimeouts() {
     if (!changed) continue;
     try {
       fs.copyFileSync(t.file, t.file + ".islet-backup");
-      fs.writeFileSync(t.file, JSON.stringify(s, null, 2));
+      writeJson(t.file, s);
       fixed.push(t.file);
     } catch (e) { console.warn("hook timeout fix", e.message); }
   }
@@ -259,7 +276,7 @@ function uninstall() {
       if (!s.hooks[ev].length) delete s.hooks[ev];
     }
     if (!Object.keys(s.hooks).length) delete s.hooks;
-    fs.writeFileSync(t.file, JSON.stringify(s, null, 2));
+    writeJson(t.file, s);
   }
 }
 
