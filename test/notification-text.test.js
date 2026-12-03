@@ -30,3 +30,17 @@ test("attribution text is still left out, with either quote", () => {
 test("attributes, empty elements and other tags", () => {
   assert.deepStrictEqual(texts(`<text id="1" hint-maxLines="2">One</text><text/><text></text><text>  </text><textbox>no</textbox><text>Two</text>`), ["One", "Two"]);
 });
+
+// #362: an installed web app isn't named after the browser it runs in
+test("Chrome and Edge web apps aren't labelled Chrome or Edge", () => {
+  const { appName, isWebApp } = require("../src/notifications");
+  for (const id of ["Chrome._crx_cinhimbnkkaeohfgghhklpknlkffjgod", "MSEdge._crx_faolnafnngnfdaknnbpnkhgohbobgegn", "Chrome._crx_abcdefghijklmnop.UserData.Profile1"]) {
+    assert.ok(isWebApp(id), id);
+    assert.strictEqual(appName(id), "Web app", id);
+  }
+  // the browsers themselves still are
+  assert.strictEqual(appName("Chrome"), "Chrome");
+  assert.strictEqual(appName("MSEdge"), "Edge");
+  assert.ok(!isWebApp("Chrome") && !isWebApp("MSEdge") && !isWebApp(""));
+  assert.strictEqual(appName("5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App"), "WhatsApp");
+});
