@@ -30,6 +30,39 @@ test("git: branch, ahead/behind and changed files", () => {
   assert.deepEqual(dev.parseGit(""), { branch: "", ahead: 0, behind: 0, files: [] });
 });
 
+// #303: names come through as written, not in git's "caf\303\251.txt" quoted form
+test("git: -z output keeps non-ASCII names, spaces and renames", () => {
+  const out = [
+    "# branch.oid abc", "# branch.head main", "# branch.ab +0 -0",
+    "1 .M N... 100644 100644 100644 aaa bbb café.txt",
+    "1 A. N... 000000 100644 100644 000 ccc docs/my notes.md",
+    "2 R. N... 100644 100644 100644 ddd eee R100 src/நன்றி.js", "src/old name.js",
+    "? 新しい.txt", "",
+  ].join("\0");
+  assert.deepEqual(dev.parseGit(out).files, [
+    { code: "M", file: "café.txt" },
+    { code: "A", file: "docs/my notes.md" },
+    { code: "R", file: "src/நன்றி.js" },
+    { code: "?", file: "新しい.txt" },
+  ]);
+});
+
+test("git: real `git status --porcelain=v2 --branch -z` output", { skip: !require("child_process").spawnSync("git", ["--version"]).stdout?.length && "git not installed" }, () => {
+  const { execFileSync } = require("child_process");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "islet-git-"));
+  const git = (...a) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: dir, encoding: "utf8" });
+  try {
+    git("init", "-q", "-b", "main");
+    fs.writeFileSync(path.join(dir, "old name.txt"), "x");
+    git("add", "."); git("commit", "-qm", "a");
+    git("mv", "old name.txt", "renamed é.txt");
+    fs.writeFileSync(path.join(dir, "café.txt"), "y");
+    const g = dev.parseGit(git("status", "--porcelain=v2", "--branch", "-z"));
+    assert.equal(g.branch, "main");
+    assert.deepEqual(g.files, [{ code: "R", file: "renamed é.txt" }, { code: "?", file: "café.txt" }]);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 test("ports: dev listeners only, one per port, with process names", () => {
   const net = [
     "  Proto  Local Address          Foreign Address        State           PID",

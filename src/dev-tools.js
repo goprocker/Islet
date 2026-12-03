@@ -5,10 +5,18 @@ const fs = require("fs");
 const path = require("path");
 
 // ---- git ----
-// `git status --porcelain=v2 --branch` -> { branch, ahead, behind, files: [{ code, file }] }
+// `git status --porcelain=v2 --branch -z` -> { branch, ahead, behind, files: [{ code, file }] }
+// With -z, git writes names as they are (no "caf\303\251.txt" quoting, #303) and ends each
+// entry with NUL; a rename's old name is its own entry right after it. Output without -z
+// (one entry per line, rename as "new<TAB>old") is still read.
 function parseGit(text) {
   const out = { branch: "", ahead: 0, behind: 0, files: [] };
-  for (const line of String(text || "").split(/\r?\n/)) {
+  const s = String(text || "");
+  const nul = s.includes("\0");
+  const entries = nul ? s.split("\0") : s.split(/\r?\n/);
+  for (let i = 0; i < entries.length; i++) {
+    const line = entries[i];
+    if (nul && line.startsWith("2 ")) i++; // the next entry is the rename's old name
     if (line.startsWith("# branch.head ")) out.branch = line.slice(14);
     else if (line.startsWith("# branch.ab ")) {
       const m = line.match(/\+(\d+) -(\d+)/);
@@ -16,8 +24,9 @@ function parseGit(text) {
     } else if (line.startsWith("1 ") || line.startsWith("2 ")) {
       const parts = line.split(" ");
       const xy = parts[1];
-      // type 2 (rename) ends with "new<TAB>old"; keep the new name
-      const rest = parts.slice(line.startsWith("1 ") ? 8 : 9).join(" ").split("\t")[0];
+      // the name is the rest of the entry; without -z a rename ends "new<TAB>old": keep the new name
+      const name = parts.slice(line.startsWith("1 ") ? 8 : 9).join(" ");
+      const rest = nul ? name : name.split("\t")[0];
       out.files.push({ code: xy.replace(/\./g, "").slice(0, 1) || "M", file: rest });
     } else if (line.startsWith("u ")) out.files.push({ code: "U", file: line.split(" ").slice(10).join(" ") });
     else if (line.startsWith("? ")) out.files.push({ code: "?", file: line.slice(2) });
