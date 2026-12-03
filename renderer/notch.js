@@ -1222,10 +1222,14 @@ window.bridge.onSearch(() => {
 OPENED.searchPanel = () => { $("searchInput").value = ""; searchHits = []; drawSearch(); $("searchInput").focus(); };
 window.bridge.onSearchDone(msg => toast({ hud: "search", app: "Search", svg: hudSvg('<path d="M5 12.5l4.5 4.5L19 7.5"/>'), color: "#3a3a3c", title: msg, ms: 1800 }));
 
-let clipItems = [];
-function drawClips() {
-  const q = $("clipSearch").value.trim().toLowerCase();
-  const shown = clipItems.map((c, i) => ({ ...c, i })).filter(c => !q || c.text.toLowerCase().includes(q));
+let clipItems = [], clipDraw = 0;
+async function drawClips() {
+  const q = $("clipSearch").value.trim();
+  const draw = ++clipDraw;
+  // main searches the full text; the items here are previews cut to 160 characters
+  const hits = q ? new Set(await window.bridge.clipMatches(q)) : null;
+  if (draw !== clipDraw) return; // a newer keystroke or copy has redrawn meanwhile
+  const shown = clipItems.map((c, i) => ({ ...c, i })).filter(c => !hits || hits.has(c.i));
   $("clipEmpty").hidden = clipItems.length > 0;
   $("clipList").replaceChildren(...shown.map(({ text, pin, i }) => {
     const li = document.createElement("li"), b = document.createElement("button");

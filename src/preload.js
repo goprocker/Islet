@@ -76,6 +76,7 @@ contextBridge.exposeInMainWorld("bridge", {
   onNotes: on("notes"),
   saveNotes: t => ipcRenderer.invoke("saveNotes", t),
   pinClip: i => ipcRenderer.send("pinClip", i),
+  clipMatches: q => ipcRenderer.invoke("clipMatches", q),
   clearClips: () => ipcRenderer.send("clearClips"),
   clipActions: i => ipcRenderer.invoke("clipActions", i),
   runClipAction: (i, id) => ipcRenderer.invoke("runClipAction", i, id),

@@ -47,3 +47,23 @@ test("search reads the full clipboard value instead of its shortened view", () =
   const source = fs.readFileSync(path.join(__dirname, "../src/main.js"), "utf8");
   assert.match(source, /kind: "clip", text: clipStore\(\)\.text\(i\)/);
 });
+
+// #339: search looks at the whole text, not the 160-character preview
+test("matches() finds a word past the preview cut", () => {
+  const h = clipHistory();
+  const long = "lorem ipsum ".repeat(40) + "needle at the end";
+  h.add("short one"); h.add(long);
+  assert.ok(h.view()[0].text.length <= 160 && !h.view()[0].text.includes("needle"));
+  assert.deepStrictEqual(h.matches("NEEDLE"), [0]);
+  assert.deepStrictEqual(h.matches("short"), [1]);
+  assert.deepStrictEqual(h.matches("nowhere"), []);
+});
+
+test("matches() ignores runs of whitespace and returns view() indexes with pins on top", () => {
+  const h = clipHistory();
+  h.add("first\n\n  line"); h.add("other");
+  h.togglePin(h.view().findIndex(v => v.text === "first line"));
+  assert.deepStrictEqual(h.matches("first line"), [0]);
+  assert.strictEqual(h.text(h.matches("first line")[0]), "first\n\n  line");
+  assert.deepStrictEqual(h.matches("  "), [0, 1]); // empty query matches everything
+});

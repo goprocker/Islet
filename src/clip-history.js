@@ -22,6 +22,12 @@ function clipHistory({ max = 20, pins = [], save = () => {} } = {}) {
     clear() { items = items.filter(i => i.pin); },
     wipe() { items = []; persist(); },
     view: () => sorted().map(i => ({ text: i.t.replace(/\s+/g, " ").slice(0, 160), pin: i.pin })),
+    // view() indexes of the items whose whole text contains q (case and runs of
+    // whitespace ignored, as in the preview), so search finds words past the cut
+    matches(q) {
+      const want = String(q || "").replace(/\s+/g, " ").trim().toLowerCase();
+      return sorted().flatMap((i, n) => !want || i.t.replace(/\s+/g, " ").toLowerCase().includes(want) ? [n] : []);
+    },
     size: () => items.length,
   };
 }
