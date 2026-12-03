@@ -9,6 +9,7 @@ const notifications = require("./notifications");
 const calendar = require("./calendar");
 const icons = require("./icons");
 const bridge = require("./claude-bridge");
+const bridgeHealth = require("./bridge-health");
 const lyrics = require("./lyrics");
 const weather = require("./weather");
 const usage = require("./usage");
@@ -481,6 +482,7 @@ function startBridge() {
     onPermissionGone: id => send("permissionGone", id),
     onBuild: b => send("build", b),
     permissionWait: () => Number(config.permissionWaitSeconds ?? 8) * 1000,
+    onProblem: () => { if (tray) buildMenu(); }, // the tray says the bridge isn't running, and why
   });
   if (!started) { console.warn("hook bridge disabled: couldn't secure its authentication token"); return; }
   if (welcomePending) return; // the welcome window asks first
@@ -915,7 +917,7 @@ function openSettings() {
   windowGuard.guard(settingsWin, settingsPage);
   settingsWin.loadFile(settingsPage);
 }
-const settingsView = () => ({ ...config, hooks: bridge.installed(), login: login(), petName: loadPet(config.customPet)?.name || "" });
+const settingsView = () => ({ ...config, hooks: bridge.installed(), hooksProblem: bridgeHealth.problem() || "", login: login(), petName: loadPet(config.customPet)?.name || "" });
 // custom pet: pick a Codex Pets pack (.zip or pet.json) the user downloaded; it is checked and copied into userData/pets
 ipcMain.handle("settings:pickPet", async () => {
   const r = await dialog.showOpenDialog(settingsWin, { title: "Choose a pet", properties: ["openFile"], filters: [{ name: "Pet (zip or pet.json)", extensions: ["zip", "json"] }] });
@@ -1246,6 +1248,7 @@ function buildMenu() {
       label: "Connect to Claude Code and Codex", type: "checkbox", checked: bridge.installed(),
       click: () => { try { bridge.installed() ? bridge.uninstall() : bridge.install(); } catch (e) { dialog.showErrorBox("Islet couldn't change the hooks", e.message); } buildMenu(); },
     },
+    ...(bridgeHealth.problem() ? [{ label: `Agent status isn't working: ${bridgeHealth.problem()}`, enabled: false }] : []),
     { label: "Do Not Disturb", type: "checkbox", checked: dndActive(), click: toggleDnd },
     { label: "Show notifications", type: "checkbox", checked: config.notifications, click: () => { config.notifications = !config.notifications; saveConfig(); applyBanners(); } },
     ...(bannersMissed ? [{ label: `Windows banners still on for ${bannersMissed} apps (registry write blocked)`, enabled: false }] : []),

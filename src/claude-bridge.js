@@ -7,6 +7,7 @@ const path = require("path");
 const os = require("os");
 const hookAuth = require("../hooks/hook-auth");
 const build = require("./build-status");
+const health = require("./bridge-health");
 
 const PORT = 47321;
 const SETTINGS = path.join(os.homedir(), ".claude", "settings.json");
@@ -86,7 +87,7 @@ function buildEvent(e) {
   return { ...base, state: r.ok ? "pass" : "fail", label: build.label(k, r), passed: r.passed, failed: r.failed };
 }
 
-function start({ onStatus, onPermission, onPermissionGone, onBuild, permissionWait }) {
+function start({ onStatus, onPermission, onPermissionGone, onBuild, permissionWait, onProblem }) {
   const token = hookAuth.ensureToken();
   if (!token) return false;
   if (permissionWait) waitMs = permissionWait;
@@ -140,7 +141,12 @@ function start({ onStatus, onPermission, onPermissionGone, onBuild, permissionWa
       onPermission({ id, session: e.session, agent: e.agent === "codex" ? "codex" : "claude", project: e.cwd ? path.resolve(e.cwd) : "", tool: e.tool, detail });
     });
   });
-  server.on("error", err => console.warn("claude bridge", err.message));
+  server.on("error", err => {
+    console.warn("claude bridge", err.message);
+    health.set(err.code === "EADDRINUSE" ? `port ${PORT} is already used by another program` : err.code === "EACCES" ? `Windows didn't allow port ${PORT}` : err.message);
+    onProblem?.(health.problem());
+  });
+  server.on("listening", () => { if (health.problem()) { health.set(null); onProblem?.(null); } });
   server.listen(PORT, "127.0.0.1");
   return true;
 }

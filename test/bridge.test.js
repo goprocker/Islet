@@ -70,6 +70,26 @@ test("accepts a normal hook event", () => {
   assert.strictEqual(bridge.status.get("s1").status, "done");
 });
 
+// #349: a bridge that can't listen says why, instead of only logging it
+test("a port already in use is reported, and cleared once the server listens", () => {
+  const realCreate = http.createServer;
+  let server;
+  http.createServer = () => (server = Object.assign(new EventEmitter(), { listen() {} }));
+  delete require.cache[require.resolve("../src/claude-bridge")];
+  const bridge = require("../src/claude-bridge"), health = require("../src/bridge-health");
+  const told = [];
+  const warn = console.warn; console.warn = () => {};
+  try {
+    bridge.start({ onStatus() {}, onPermission() {}, onPermissionGone() {}, onProblem: p => told.push(p) });
+    assert.strictEqual(health.problem(), null);
+    server.emit("error", Object.assign(new Error("listen EADDRINUSE: address already in use 127.0.0.1:47321"), { code: "EADDRINUSE" }));
+    assert.strictEqual(health.problem(), "port 47321 is already used by another program");
+    server.emit("listening");
+    assert.strictEqual(health.problem(), null);
+    assert.deepStrictEqual(told, ["port 47321 is already used by another program", null]);
+  } finally { http.createServer = realCreate; console.warn = warn; }
+});
+
 test("Codex permission requests can be answered from Islet", () => {
   const { bridge, seen, permissions, gone, request } = startBridge({ permissionWait: () => 1000 });
   const res = request(JSON.stringify({ event: "PermissionRequest", agent: "codex", session: "cx1", cwd: "C:/work/app", nonce: "a".repeat(32), tool: "Bash", toolInput: { command: "npm test" } }));
