@@ -99,3 +99,32 @@ END:VEVENT`;
 
   assert.strictEqual(nextEvent(event, now).title, "Literal \\n");
 });
+
+// #352: a server that accepts the connection but never answers can't stall the calendar
+test("a calendar request that never gets an answer times out", async () => {
+  const http = require("http");
+  const { fetchText } = require("../src/calendar");
+  const server = http.createServer(() => {}); // never responds
+  await new Promise(r => server.listen(0, "127.0.0.1", r));
+  const began = Date.now();
+  try {
+    await assert.rejects(fetchText(`http://127.0.0.1:${server.address().port}/cal.ics`, 300), e => e.name === "TimeoutError");
+    assert.ok(Date.now() - began < 5000);
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+});
+
+test("a calendar response that starts but never finishes times out", async () => {
+  const http = require("http");
+  const { fetchText } = require("../src/calendar");
+  const server = http.createServer((req, res) => { res.writeHead(200); res.write("BEGIN:VCALENDAR\n"); }); // body never ends
+  await new Promise(r => server.listen(0, "127.0.0.1", r));
+  try {
+    await assert.rejects(fetchText(`http://127.0.0.1:${server.address().port}/cal.ics`, 300), e => e.name === "TimeoutError");
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+});

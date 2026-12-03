@@ -217,13 +217,22 @@ function nextEvent(ics, now = new Date()) {
   return best && best.start - now < 24 * 3600e3 ? { title: best.title, start: best.start.getTime(), ...(best.link && { link: best.link }) } : null;
 }
 
+// A feed can be large and slow, but a connection that never answers (captive portal, a
+// proxy that hangs) must not keep the calendar stuck until Islet restarts.
+const TIMEOUT_MS = 30000;
+const fetchFeed = (url, ms = TIMEOUT_MS) => fetch(url, { signal: AbortSignal.timeout(ms) }); // also bounds reading the body
+async function fetchText(url, ms) {
+  const r = await fetchFeed(url, ms);
+  return r.ok ? r.text() : null;
+}
+
 function poll(url, onEvent) {
   clearInterval(timer);
   const gen = ++generation; // replies from an older poll() are dropped
   if (!url) return onEvent(null);
   const run = async () => {
     try {
-      const r = await fetch(url);
+      const r = await fetchFeed(url);
       const text = r.ok ? await r.text() : null;
       if (gen === generation && text !== null) onEvent(nextEvent(text));
     } catch (e) { console.warn("calendar", e.message); }
@@ -232,4 +241,4 @@ function poll(url, onEvent) {
   timer = setInterval(run, 5 * 60 * 1000);
 }
 
-module.exports = { poll, nextEvent, meetingLink, isMeetingUrl };
+module.exports = { poll, nextEvent, meetingLink, isMeetingUrl, fetchText };

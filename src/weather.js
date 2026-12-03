@@ -18,7 +18,7 @@ function describe(code, day) {
 
 async function locate(city) {
   if (place?.query === city) return place;
-  const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?${new URLSearchParams({ name: city, count: 1 })}`);
+  const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?${new URLSearchParams({ name: city, count: 1 })}`, { signal: AbortSignal.timeout(10000) });
   const hit = (await r.json()).results?.[0];
   place = hit ? { query: city, name: hit.name, lat: hit.latitude, lon: hit.longitude } : null;
   return place;
@@ -44,7 +44,7 @@ function poll(city, unit, onWeather) {
       const p = await locate(city);
       if (!p) return publish({ error: `Couldn't find "${city}". Check weatherCity in settings.` });
       const q = new URLSearchParams({ latitude: p.lat, longitude: p.lon, current: "temperature_2m,weather_code,is_day,relative_humidity_2m,wind_speed_10m", hourly: "temperature_2m,weather_code,is_day", daily: "weather_code,temperature_2m_max,temperature_2m_min", forecast_days: 5, timezone: "auto", temperature_unit: unit === "F" ? "fahrenheit" : "celsius" });
-      const data = await (await fetch(`https://api.open-meteo.com/v1/forecast?${q}`)).json(), c = data.current;
+      const data = await (await fetch(`https://api.open-meteo.com/v1/forecast?${q}`, { signal: AbortSignal.timeout(10000) })).json(), c = data.current;
       const [icon, label] = describe(c.weather_code, c.is_day === 1);
       publish({ place: p.name, temp: Math.round(c.temperature_2m), unit: unit === "F" ? "F" : "C", icon, label, humidity: c.relative_humidity_2m, wind: Math.round(c.wind_speed_10m), ...forecast(data) });
     } catch (e) { console.warn("weather", e.message); }
