@@ -130,3 +130,34 @@ test("an expired session stops accepting requests", { skip: !lan }, async () => 
   await new Promise(r => setTimeout(r, 60));
   await assert.rejects(() => signed(url, "list").get());
 });
+
+// #348: the phone page names the size limit instead of a bare "Couldn't send"
+async function sendFromPage(files, status) {
+  const html = pd.page();
+  const script = html.slice(html.indexOf("<script>") + 8, html.lastIndexOf("</script>"));
+  const posted = [];
+  const el = {};
+  const element = () => ({ textContent: "", value: "", append() {}, replaceChildren() {}, setAttribute() {}, style: {} });
+  const document = { getElementById: id => (el[id] ||= element()), createElement: () => element() };
+  const fetch = async (u, o = {}) => {
+    if ((o.method || "GET") === "POST") { posted.push(decodeURIComponent(new URL(u).searchParams.get("name"))); return { ok: status === 200, status }; }
+    return { ok: true, status: 200, json: async () => [] };
+  };
+  const location = { hash: "#" + "ab".repeat(32), href: "http://192.168.1.2:5000/abc/", pathname: "/abc/" };
+  vm.runInNewContext(script, { document, fetch, location, history: { replaceState() {} }, TextEncoder, URL, crypto: require("crypto").webcrypto, encodeURIComponent, Uint8Array, Uint32Array, DataView, parseInt, console });
+  await el.f.onchange({ target: { files, value: "x" } });
+  return { status: el.s.textContent, posted };
+}
+
+test("a file over the limit isn't uploaded, and the page names the limit", async () => {
+  const r = await sendFromPage([{ name: "big.mov", size: pd.MAX_FILE + 1 }, { name: "ok.jpg", size: 10 }], 200);
+  assert.deepStrictEqual(r.posted, ["ok.jpg"]);
+  assert.match(r.status, /Couldn't send big\.mov \(too large, max 2 GB\) \(1 sent\)/);
+});
+
+test("a 413 from the PC is shown as too large", async () => {
+  const r = await sendFromPage([{ name: "clip.mp4", size: 10 }], 413);
+  assert.match(r.status, /Couldn't send clip\.mp4 \(too large, max 2 GB\)/);
+  const other = await sendFromPage([{ name: "x.jpg", size: 10 }], 500);
+  assert.match(other.status, /Couldn't send x\.jpg\. Pick again/); // other failures stay as they were
+});
