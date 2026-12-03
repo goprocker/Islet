@@ -3,12 +3,19 @@
 // Pure functions, so they're tested without a running agent.
 
 const TEST = /\b(npm|pnpm|yarn|bun)\s+(run\s+)?test\b|\bnode\s+--test\b|\b(jest|vitest|mocha|ava|pytest|tox|phpunit|rspec)\b|\bcargo\s+(test|nextest)\b|\bgo\s+test\b|\bdotnet\s+test\b|\b(mvn|gradlew?)\b.*\btest\b|\bpython3?\s+-m\s+(pytest|unittest)\b|\bctest\b/i;
-const BUILD = /\b(npm|pnpm|yarn|bun)\s+(run\s+)?build\b|\bcargo\s+(build|check|clippy)\b|\bgo\s+build\b|\bdotnet\s+build\b|\b(tsc|webpack|vite\s+build|next\s+build|make|cmake\s+--build|msbuild|gradlew?\s+(build|assemble))\b|\bmvn\b.*\b(package|compile|install)\b/i;
+const BUILD = /\b(npm|pnpm|yarn|bun)\s+(run\s+)?build\b|\bcargo\s+(build|check|clippy)\b|\bgo\s+build\b|\bdotnet\s+build\b|\b(tsc|webpack|vite\s+build|next\s+build|cmake\s+--build|msbuild|gradlew?\s+(build|assemble))\b|\bmvn\b.*\b(package|compile|install)\b/i;
+
+// make is also an ordinary word, so it only counts as the program a step runs (#322): the
+// first word of the command or of a part after &&, ||, ; or |, past any VAR=value settings.
+// Quoted text is set aside first, so `git commit -m "make it work"` and `echo make` aren't builds.
+const MAKE = /^(?:\w+=\S*\s+)*(?:make|gmake|nmake|mingw32-make)(?:\.exe)?(?:\s|$)/i;
+const runsMake = command => command.replace(/"(?:[^"\\]|\\.)*"|'[^']*'/g, '""')
+  .split(/&&|\|\||[;|]/).some(part => MAKE.test(part.trim()));
 
 function kind(command) {
   if (typeof command !== "string" || !command.trim()) return "";
   if (TEST.test(command)) return "test";
-  if (BUILD.test(command)) return "build";
+  if (BUILD.test(command) || runsMake(command)) return "build";
   return "";
 }
 
@@ -34,7 +41,10 @@ const COUNTS = [
   // dotnet: "Failed: 1, Passed: 20"
   [/Failed:\s+(\d+), Passed:\s+(\d+)/, m => [+m[2], +m[1]]],
 ];
-const BROKE = /\b(error(\[E\d+\])?:|error [A-Z]+\d+:|ERR!|FAILED|BUILD FAILED|failed to compile|Build failed|exit code [1-9])/i;
+// Failure banners, matched case-sensitively (#323): an ordinary sentence such as "Retried 2
+// failed downloads" in a build that exited 0 is not a failure. A non-zero exit is reported
+// separately through failedTool.
+const BROKE = /\b([Ee]rror(\[E\d+\])?:|error [A-Z]+\d+:|ERROR(:|\])|ERR!|FAILED|[Ff]ailed to compile|[Bb]uild failed|exit code [1-9])/;
 
 // output: what the command printed; failedTool: the agent marked the call as failed (a non-zero exit), which wins
 // over a summary that looks like a pass.
