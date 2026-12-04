@@ -42,7 +42,13 @@ test("the reusable secret stays in the QR fragment and API traffic is authentica
     const script = html.slice(open, html.indexOf("</script", open));
     assert.ok(open > 0 && script.length > 0);
     const element = {};
-    const context = { location: { hash: u.hash, pathname: u.pathname, href: url }, history: { replaceState() { } }, TextEncoder, URL, Uint8Array, Uint32Array, DataView, crypto: { getRandomValues: b => b.fill(1) }, fetch: async () => ({ ok: false }), document: { getElementById: () => element }, setTimeout };
+    const context = {
+      location: { hash: u.hash, pathname: u.pathname, href: url }, history: { replaceState() { } }, TextEncoder, URL, Uint8Array, Uint32Array, DataView, crypto: { getRandomValues: b => b.fill(1) }, fetch: async () => ({ ok: false }), document: {
+        getElementById: () => element,
+        addEventListener() { },
+        visibilityState: "visible"
+      }, setTimeout, setInterval: () => 1, clearInterval() { }
+    };
     vm.runInNewContext(`${script};globalThis.browserHmac=(key,message)=>hx(hmac(bytes(key),enc.encode(message)))`, context);
     assert.strictEqual(context.browserHmac("11".repeat(32), "\n\nrequest"), pd.proof("11".repeat(32), "", "", "request"));
     assert.strictEqual((await plain(new URL("list", u)))[0], 401);
