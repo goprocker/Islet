@@ -1,4 +1,4 @@
-const test = require("node:test");
+﻿const test = require("node:test");
 const assert = require("node:assert");
 const http = require("http");
 const fs = require("fs");
@@ -135,4 +135,123 @@ test("an expired session stops accepting requests", { skip: !lan }, async () => 
   const url = await pd.start({ dir: d, shelf: () => [], onFile() { }, lifetime: 20 });
   await new Promise(r => setTimeout(r, 60));
   await assert.rejects(() => signed(url, "list").get());
+});
+
+async function createPhoneDropBrowser(url, responses) {
+  const [, html] = await plain(url);
+  const open = html.indexOf(">", html.indexOf("<script")) + 1;
+  const script = html.slice(open, html.indexOf("</script", open));
+
+  const elements = {
+    refresh: { disabled: false },
+    "refresh-status": { textContent: "" },
+    files: {
+      children: [],
+      replaceChildren(...items) {
+        this.children = items;
+      }
+    },
+    f: {},
+    s: { textContent: "" }
+  };
+
+  const document = {
+    getElementById: id => elements[id],
+    createElement: () => ({
+      textContent: "",
+      children: [],
+      append(child) {
+        this.children.push(child);
+      }
+    }),
+    addEventListener() { },
+    visibilityState: "hidden"
+  };
+
+  const context = {
+    location: {
+      hash: new URL(url).hash,
+      pathname: new URL(url).pathname,
+      href: url
+    },
+    history: { replaceState() { } },
+    TextEncoder,
+    URL,
+    Uint8Array,
+    Uint32Array,
+    DataView,
+    crypto: {
+      getRandomValues: bytes => bytes.fill(1)
+    },
+    document,
+    fetch: async () => {
+      const response = responses.shift();
+      if (!response) throw new Error("No test response available");
+      return response;
+    },
+    setTimeout,
+    setInterval: () => 1,
+    clearInterval() { }
+  };
+
+  vm.runInNewContext(`${script}; globalThis.testLoad = load;`, context);
+
+  // Allow the initial automatic load to finish.
+  await new Promise(resolve => setImmediate(resolve));
+
+  return { context, elements };
+}
+
+test("Phone drop refresh displays newly added files exactly once", { skip: !lan }, async () => {
+  const d = fs.mkdtempSync(os.tmpdir() + "/pd");
+  const url = await pd.start({ dir: d, shelf: () => [], onFile() { } });
+
+  try {
+    const responses = [
+      { ok: true, json: async () => [{ id: "1", name: "first.txt" }] },
+      {
+        ok: true, json: async () => [
+          { id: "1", name: "first.txt" },
+          { id: "2", name: "second.txt" }
+        ]
+      }
+    ];
+
+    const { context, elements } = await createPhoneDropBrowser(url, responses);
+
+    await context.testLoad();
+
+    const names = elements.files.children.map(li => li.children[0].textContent);
+
+    assert.deepStrictEqual(names, ["first.txt", "second.txt"]);
+    assert.strictEqual(names.filter(name => name === "second.txt").length, 1);
+  } finally {
+    pd.stop();
+  }
+});
+
+test("Phone drop keeps the previous file list when refresh fails", { skip: !lan }, async () => {
+  const d = fs.mkdtempSync(os.tmpdir() + "/pd");
+  const url = await pd.start({ dir: d, shelf: () => [], onFile() { } });
+
+  try {
+    const responses = [
+      { ok: true, json: async () => [{ id: "1", name: "existing.txt" }] },
+      { ok: false }
+    ];
+
+    const { context, elements } = await createPhoneDropBrowser(url, responses);
+
+    await context.testLoad(true);
+
+    const names = elements.files.children.map(li => li.children[0].textContent);
+
+    assert.deepStrictEqual(names, ["existing.txt"]);
+    assert.strictEqual(
+      elements["refresh-status"].textContent,
+      "Couldn't refresh shelf. Try again."
+    );
+  } finally {
+    pd.stop();
+  }
 });

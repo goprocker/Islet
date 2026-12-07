@@ -1,4 +1,4 @@
-// Phone drop: a temporary LAN page. The QR fragment holds the secret (fragments never
+﻿// Phone drop: a temporary LAN page. The QR fragment holds the secret (fragments never
 // travel in HTTP); each API request proves it with a nonce-bound HMAC, so observed HTTP
 // traffic cannot reveal or replay the reusable capability.
 const http = require("http");
@@ -48,6 +48,11 @@ const page = () => `<!doctype html><html lang="en"><head><meta charset="utf-8"><
 <style>body{margin:0;background:#000;color:#f5f5f7;font:16px system-ui,sans-serif;padding:24px 16px}h1{font-size:22px;margin:0 0 4px}p{color:#8e8e93;margin:0 0 20px}
 label{display:block;background:#1c1c1e;border-radius:16px;padding:28px;text-align:center;font-weight:600}input{display:none}
 ul{list-style:none;padding:0;margin:24px 0 0}li button{display:block;width:100%;border:0;background:#1c1c1e;border-radius:12px;padding:12px 14px;margin-bottom:6px;color:#fff;text-align:left;font:inherit;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.shelf-heading{display:flex;align-items:center;gap:12px;margin-top:24px}
+.shelf-heading h2{font-size:18px;margin:0;flex:1}
+.shelf-heading button{border:0;border-radius:10px;background:#1c1c1e;color:#fff;padding:10px 16px;font:inherit;font-weight:600;min-height:44px}
+.shelf-heading button:disabled{opacity:.6}
+#refresh-status{color:#bf8cff;font-size:13px}
 #s{margin-top:14px;color:#bf8cff}</style></head><body>
 <h1>Islet drop</h1><p>Send files to your PC, or take files from its shelf.</p>
 <label>Choose files to send<input id="f" type="file" multiple></label>
@@ -64,9 +69,15 @@ const K=[1116352408,1899447441,3049323471,3921009573,961987163,1508970993,245363
 function sha(m){const l=m.length,n=((l+9+63)>>6)<<6,b=new Uint8Array(n);b.set(m);b[l]=128;new DataView(b.buffer).setUint32(n-4,l*8);let h=[1779033703,3144134277,1013904242,2773480762,1359893119,2600822924,528734635,1541459225];for(let o=0;o<n;o+=64){const w=new Uint32Array(64),v=new DataView(b.buffer,o,64);for(let i=0;i<16;i++)w[i]=v.getUint32(i*4);for(let i=16;i<64;i++){const x=w[i-15],y=w[i-2],s0=(x>>>7|x<<25)^(x>>>18|x<<14)^(x>>>3),s1=(y>>>17|y<<15)^(y>>>19|y<<13)^(y>>>10);w[i]=(w[i-16]+s0+w[i-7]+s1)>>>0}let[a,c,d,e,f,g,j,k]=h;for(let i=0;i<64;i++){const s1=(f>>>6|f<<26)^(f>>>11|f<<21)^(f>>>25|f<<7),ch=(f&g)^(~f&j),t1=(k+s1+ch+K[i]+w[i])>>>0,s0=(a>>>2|a<<30)^(a>>>13|a<<19)^(a>>>22|a<<10),maj=(a&c)^(a&d)^(c&d),t2=(s0+maj)>>>0;k=j;j=g;g=f;f=(e+t1)>>>0;e=d;d=c;c=a;a=(t1+t2)>>>0}h=[h[0]+a>>>0,h[1]+c>>>0,h[2]+d>>>0,h[3]+e>>>0,h[4]+f>>>0,h[5]+g>>>0,h[6]+j>>>0,h[7]+k>>>0]}const out=new Uint8Array(32),v=new DataView(out.buffer);h.forEach((x,i)=>v.setUint32(i*4,x));return out}
 function hmac(k,m){const i=new Uint8Array(64),o=new Uint8Array(64);i.fill(54);o.fill(92);k.forEach((x,n)=>{i[n]^=x;o[n]^=x});const inner=new Uint8Array(64+m.length);inner.set(i);inner.set(m,64);const ih=sha(inner),outer=new Uint8Array(96);outer.set(o);outer.set(ih,64);return sha(outer)}
 async function signed(rel,options={}){const u=new URL(rel,location.href),nonce=hx(crypto.getRandomValues(new Uint8Array(16))),method=options.method||"GET",target=u.pathname+u.search,p=hx(hmac(bytes(hex),enc.encode(nonce+"\\n"+method+"\\n"+target)));return fetch(u,{...options,headers:{...(options.headers||{}),"X-Islet-Nonce":nonce,"X-Islet-Proof":p}})}
-let loading = false;
 
-async function load() {
+let loading = false;
+let previousFiles = null;
+
+function setStatus(status, message) {
+  if (status.textContent !== message) status.textContent = message;
+}
+
+async function load(manual = false) {
   if (loading) return;
 
   loading = true;
@@ -74,50 +85,93 @@ async function load() {
   const status = document.getElementById("refresh-status");
   const ul = document.getElementById("files");
 
-  button.disabled = true;
-  status.textContent = "Refreshing...";
+  if (manual) {
+    button.disabled = true;
+    setStatus(status, "Refreshing...");
+  }
 
   try {
     const r = await signed("list");
     if (!r.ok) throw new Error("Could not load shelf");
 
     const list = await r.json();
-    const items = [];
+    const changed = !previousFiles ||
+      list.length !== previousFiles.length ||
+      list.some((f, i) =>
+        f.id !== previousFiles[i].id || f.name !== previousFiles[i].name
+      );
 
-    for (const f of list) {
-      const li = document.createElement("li");
-      const b = document.createElement("button");
+    if (changed) {
+      const items = [];
 
-      b.textContent = f.name;
-      b.onclick = async () => {
-        const x = await signed("f/" + f.id);
-        if (!x.ok) return;
+      for (const f of list) {
+        const li = document.createElement("li");
+        const b = document.createElement("button");
 
-        const a = document.createElement("a");
-        a.href = URL.createObjectURL(await x.blob());
-        a.download = f.name;
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-      };
+        b.textContent = f.name;
+        b.onclick = async () => {
+          const x = await signed("f/" + f.id);
+          if (!x.ok) return;
 
-      li.append(b);
-      items.push(li);
+          const a = document.createElement("a");
+          a.href = URL.createObjectURL(await x.blob());
+          a.download = f.name;
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+        };
+
+        li.append(b);
+        items.push(li);
+      }
+
+      ul.replaceChildren(...items);
     }
 
-    ul.replaceChildren(...items);
-    status.textContent = list.length
-      ? list.length + " file(s) available"
-      : "No files on shelf";
+    previousFiles = list.map(f => ({ id: f.id, name: f.name }));
+
+    if (manual) {
+      setStatus(status, list.length
+        ? String(list.length) + " " + (list.length === 1 ? "file" : "files") + " available"
+        : "No files on shelf");
+    }
   } catch {
-    status.textContent = "Couldn't refresh shelf. Try again.";
+    if (manual) {
+      setStatus(status, "Couldn't refresh shelf. Try again.");
+    }
   } finally {
     loading = false;
-    button.disabled = false;
+    if (manual) button.disabled = false;
   }
 }
-  document.getElementById("f").onchange=async e=>{const s=document.getElementById("s"),list=[...e.target.files],bad=[];let ok=0;for(const f of list){s.textContent="Sending "+f.name+"...";try{const r=await signed("up?name="+encodeURIComponent(f.name),{method:"POST",body:f});if(r.ok)ok++;else bad.push(f.name)}catch{bad.push(f.name)}}s.textContent=bad.length?"Couldn't send "+bad.join(", ")+(ok?" ("+ok+" sent)":"")+". Pick again to retry.":(ok>1?"Sent "+ok+" files":"Sent "+list[0].name);e.target.value=""};
 
-document.getElementById("refresh").onclick = load;
+document.getElementById("f").onchange = async e => {
+  const s = document.getElementById("s");
+  const list = [...e.target.files];
+  const bad = [];
+  let ok = 0;
+
+  for (const f of list) {
+    s.textContent = "Sending " + f.name + "...";
+    try {
+      const r = await signed("up?name=" + encodeURIComponent(f.name), {
+        method: "POST",
+        body: f
+      });
+      if (r.ok) ok++;
+      else bad.push(f.name);
+    } catch {
+      bad.push(f.name);
+    }
+  }
+
+  s.textContent = bad.length
+    ? "Couldn't send " + bad.join(", ") + (ok ? " (" + ok + " sent)" : "") + ". Pick again to retry."
+    : (ok > 1 ? "Sent " + ok + " files" : "Sent " + list[0].name);
+
+  e.target.value = "";
+};
+
+document.getElementById("refresh").onclick = () => load(true);
 
 load();
 
@@ -127,8 +181,8 @@ setInterval(() => {
 
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible") load();
-});</script></body></html>`;
-
+});
+</script></body></html>`;
 function start({ dir, shelf, onFile, lifetime = LIFETIME }) {
   clearTimeout(stopTimer);
   stopTimer = setTimeout(stop, lifetime);
