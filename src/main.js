@@ -1060,6 +1060,8 @@ function displayName() {
 // ---- Windows banners: off while Islet shows notifications itself ----
 const bannersPath = () => path.join(app.getPath("userData"), "banners.json");
 let bannersSaved = null, bannersMissed = 0, locked = false;
+// true while a restore has failed and is still owed: the next settings save retries it
+let bannersRestorePending = false;
 const saveBannersJournal = v => notifications.saveJournal(bannersPath(), v);
 function applyBanners(newIds) {
   if (!bannersSaved) { try { bannersSaved = JSON.parse(fs.readFileSync(bannersPath(), "utf8")); } catch { bannersSaved = {}; } }
@@ -1071,6 +1073,7 @@ function applyBanners(newIds) {
   if (!newIds && missed !== bannersMissed) { bannersMissed = missed; buildMenu(); }
   // what restoring dropped; hiding has already saved what it added
   if (!want && Object.keys(bannersSaved).length !== before) { try { saveBannersJournal(bannersSaved); } catch (e) { console.warn("banners", e.message); } }
+  bannersRestorePending = !want && Object.keys(bannersSaved).length > 0;
 }
 
 // ---- move to the next screen (tray menu or Ctrl+Alt+M) ----
@@ -1370,7 +1373,11 @@ app.whenReady().then(() => {
   });
   // reload settings when the file is edited by hand
   fs.watchFile(configPath(), { interval: 2000 }, () => {
-    loadConfig(); buildMenu(); placeWindow(); applyVisibility(); sendDnd(); sendTheme(); applyBanners(); applyServices(); updateLyrics(); applySearchHotkey();
+    // reg.exe runs synchronously, so only touch the registry when a banner setting moved or a restore is owed
+    const before = { notifications: config.notifications, hideWindowsBanners: config.hideWindowsBanners };
+    loadConfig(); buildMenu(); placeWindow(); applyVisibility(); sendDnd(); sendTheme();
+    if (notifications.bannerSyncNeeded(before, config, bannersRestorePending)) applyBanners();
+    applyServices(); updateLyrics(); applySearchHotkey();
   });
   screen.on("display-added", () => { buildMenu(); placeWindow(); });
   screen.on("display-removed", () => { buildMenu(); placeWindow(); });
