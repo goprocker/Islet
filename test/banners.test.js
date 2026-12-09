@@ -116,7 +116,7 @@ test("the config watcher syncs banners only when needed", () => {
     applyServices: noop, updateLyrics: noop, applySearchHotkey: noop,
     applyBanners: () => { syncs++; },
     notifications,
-    bannersRestorePending: false,
+    bannersRetryPending: false,
   };
   vm.runInNewContext(source.slice(start, end), context);
   assert.strictEqual(typeof callback, "function");
@@ -127,7 +127,7 @@ test("the config watcher syncs banners only when needed", () => {
   next = { hideWindowsBanners: false }; callback();
   assert.strictEqual(syncs, 1);
   // a failed restore is owed: the next save retries it even though no banner setting moved
-  next = {}; context.bannersRestorePending = true; callback();
+  next = {}; context.bannersRetryPending = true; callback();
   assert.strictEqual(syncs, 2);
 });
 test("saveJournal replaces the file whole and leaves no temp file", () => {
