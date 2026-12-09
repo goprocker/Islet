@@ -54,7 +54,7 @@ ul{list-style:none;padding:0;margin:24px 0 0}li button{display:block;width:100%;
 #s{margin-top:14px;color:#bf8cff}#p>div{margin-top:8px;font-size:14px;color:#8e8e93}progress{display:block;width:100%;margin-top:4px}
 #c{margin-top:12px;background:#1c1c1e;color:#fff;border:0;border-radius:12px;padding:10px 16px;font:inherit}</style></head><body>
 <h1>Islet drop</h1><p>Send files to your PC, or take files from its shelf.</p>
-<label>Choose files to send<input id="f" type="file" multiple></label><div id="s"></div><div id="p"></div><button id="c" hidden onclick="if(current)current.abort()">Cancel upload</button><ul id="files"></ul>
+<label>Choose files to send<input id="f" type="file" multiple></label><div id="s"></div><div id="p"></div><button id="c" hidden onclick="cancelAll=true;if(current)current.abort()">Cancel all uploads</button><ul id="files"></ul>
 <script>const storageKey="islet-drop:"+location.pathname;let hex=location.hash.slice(1);
 try{if(/^[0-9a-f]{64}$/.test(hex)){sessionStorage.setItem(storageKey,hex)}else{hex=sessionStorage.getItem(storageKey)||""}}catch{}
 history.replaceState(null,"",location.pathname);const enc=new TextEncoder();
@@ -65,12 +65,12 @@ function sha(m){const l=m.length,n=((l+9+63)>>6)<<6,b=new Uint8Array(n);b.set(m)
 function hmac(k,m){const i=new Uint8Array(64),o=new Uint8Array(64);i.fill(54);o.fill(92);k.forEach((x,n)=>{i[n]^=x;o[n]^=x});const inner=new Uint8Array(64+m.length);inner.set(i);inner.set(m,64);const ih=sha(inner),outer=new Uint8Array(96);outer.set(o);outer.set(ih,64);return sha(outer)}
 function sign(rel,method){const u=new URL(rel,location.href),nonce=hx(crypto.getRandomValues(new Uint8Array(16))),target=u.pathname+u.search,p=hx(hmac(bytes(hex),enc.encode(nonce+"\\n"+method+"\\n"+target)));return{u,h:{"X-Islet-Nonce":nonce,"X-Islet-Proof":p}}}
 async function signed(rel,options={}){const{u,h}=sign(rel,options.method||"GET");return fetch(u,{...options,headers:{...(options.headers||{}),...h}})}
-let current=null;
+let current=null,cancelAll=false;
 // XHR rather than fetch: only XHR reports upload progress, and abort() cancels the send
 function upload(f,name,onProgress){return new Promise((resolve,reject)=>{const{u,h}=sign("up?name="+encodeURIComponent(name),"POST"),x=new XMLHttpRequest();x.open("POST",u);for(const k in h)x.setRequestHeader(k,h[k]);x.upload.onprogress=e=>{if(e.lengthComputable)onProgress(e.loaded/e.total)};x.onload=()=>x.status>=200&&x.status<300?resolve():reject(new Error("failed"));x.onerror=()=>reject(new Error("failed"));x.onabort=()=>reject(new Error("cancelled"));current=x;x.send(f)})}
 async function load(){if(!/^[0-9a-f]{64}$/.test(hex))return;const r=await signed("list");if(!r.ok){document.getElementById("s").textContent="Session expired. Scan the QR code again.";return;}const list=await r.json(),ul=document.getElementById("files");for(const f of list){const li=document.createElement("li"),b=document.createElement("button");b.textContent=f.name;b.onclick=async()=>{const x=await signed("f/"+f.id);if(!x.ok)return;const a=document.createElement("a");a.href=URL.createObjectURL(await x.blob());a.download=f.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};li.append(b);ul.append(li)}}
-document.getElementById("f").onchange=async e=>{const s=document.getElementById("s"),box=document.getElementById("p"),stop=document.getElementById("c"),list=[...e.target.files],bad=[];let ok=0,cancelled=0;box.replaceChildren();
-for(const f of list){const row=document.createElement("div"),bar=document.createElement("progress");bar.max=1;bar.value=0;row.textContent=f.name;row.append(bar);box.append(row);stop.hidden=false;s.textContent="Sending "+f.name+"...";
+document.getElementById("f").onchange=async e=>{const s=document.getElementById("s"),box=document.getElementById("p"),stop=document.getElementById("c"),list=[...e.target.files],bad=[];let ok=0,cancelled=0;box.replaceChildren();cancelAll=false;
+for(const f of list){if(cancelAll)break;const row=document.createElement("div"),bar=document.createElement("progress");bar.max=1;bar.value=0;row.textContent=f.name;row.append(bar);box.append(row);stop.hidden=false;s.textContent="Sending "+f.name+"...";
 try{await upload(f,f.name,v=>{bar.value=v;s.textContent="Sending "+f.name+"... "+Math.round(v*100)+"%"});ok++}catch(err){if(err.message==="cancelled")cancelled++;else bad.push(f.name)}finally{current=null}}
 stop.hidden=true;box.replaceChildren();s.textContent=bad.length?"Couldn't send "+bad.join(", ")+(ok?" ("+ok+" sent)":"")+". Pick again to retry.":cancelled?"Cancelled "+cancelled+(ok?" ("+ok+" sent)":"")+".":(ok>1?"Sent "+ok+" files":"Sent "+list[0].name);e.target.value=""};load()</script></body></html>`;
 
