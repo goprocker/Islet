@@ -114,7 +114,8 @@ test("the config watcher syncs banners only when needed", () => {
     loadConfig: () => Object.assign(context.config, next),
     buildMenu: noop, placeWindow: noop, applyVisibility: noop, sendDnd: noop, sendTheme: noop,
     applyServices: noop, updateLyrics: noop, applySearchHotkey: noop,
-    applyBanners: () => { syncs++; },
+    appliedBannerSettings: { notifications: true, hideWindowsBanners: true },
+    applyBanners: () => { syncs++; context.appliedBannerSettings = { ...context.config }; },
     notifications,
     bannersRetryPending: false,
   };
@@ -129,6 +130,31 @@ test("the config watcher syncs banners only when needed", () => {
   // a failed restore is owed: the next save retries it even though no banner setting moved
   next = {}; context.bannersRetryPending = true; callback();
   assert.strictEqual(syncs, 2);
+  context.bannersRetryPending = false;
+  // Settings IPC replaces config before the file watcher sees the save.
+  context.config = { ...context.config, hideWindowsBanners: true };
+  callback();
+  assert.strictEqual(syncs, 3, "settings saved through IPC must sync banners");
+  callback();
+  assert.strictEqual(syncs, 3, "an already applied setting must not sync again");
+});
+
+test("a successful single-app hide keeps a failed full-pass retry pending", () => {
+  const source = fs.readFileSync(path.join(__dirname, "../src/main.js"), "utf8");
+  const start = source.indexOf("function applyBanners(newIds)");
+  const end = source.indexOf("// ---- move to the next screen", start);
+  const context = {
+    config: { notifications: true, hideWindowsBanners: true },
+    bannersSaved: { RefusedApp: 1 }, bannersMissed: 1, bannersRetryPending: true,
+    locked: false, welcomePending: false, saveBannersJournal() {}, buildMenu() {},
+    notifications: { hideBanners: (_saved, ids) => ids ? 0 : 1 },
+  };
+  vm.runInNewContext(source.slice(start, end), context);
+  context.applyBanners(["NewApp"]);
+  assert.strictEqual(context.bannersRetryPending, true);
+  context.notifications.hideBanners = () => 0;
+  context.applyBanners();
+  assert.strictEqual(context.bannersRetryPending, false);
 });
 test("saveJournal replaces the file whole and leaves no temp file", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "islet-banners-"));
