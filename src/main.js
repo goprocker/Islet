@@ -1060,6 +1060,9 @@ function displayName() {
 // ---- Windows banners: off while Islet shows notifications itself ----
 const bannersPath = () => path.join(app.getPath("userData"), "banners.json");
 let bannersSaved = null, bannersMissed = 0, locked = false;
+// true while a hide or restore has failed and is still owed: the next settings save retries it
+let bannersRetryPending = false;
+let appliedBannerSettings = {};
 const saveBannersJournal = v => notifications.saveJournal(bannersPath(), v);
 function applyBanners(newIds) {
   if (!bannersSaved) { try { bannersSaved = JSON.parse(fs.readFileSync(bannersPath(), "utf8")); } catch { bannersSaved = {}; } }
@@ -1071,6 +1074,9 @@ function applyBanners(newIds) {
   if (!newIds && missed !== bannersMissed) { bannersMissed = missed; buildMenu(); }
   // what restoring dropped; hiding has already saved what it added
   if (!want && Object.keys(bannersSaved).length !== before) { try { saveBannersJournal(bannersSaved); } catch (e) { console.warn("banners", e.message); } }
+  // a restore left apps behind, or a hide was refused by Windows for some apps
+  bannersRetryPending = (!want && Object.keys(bannersSaved).length > 0) || missed > 0 || (want && !!newIds && bannersRetryPending);
+  appliedBannerSettings = { notifications: config.notifications, hideWindowsBanners: config.hideWindowsBanners };
 }
 
 // ---- move to the next screen (tray menu or Ctrl+Alt+M) ----
@@ -1370,7 +1376,10 @@ app.whenReady().then(() => {
   });
   // reload settings when the file is edited by hand
   fs.watchFile(configPath(), { interval: 2000 }, () => {
-    loadConfig(); buildMenu(); placeWindow(); applyVisibility(); sendDnd(); sendTheme(); applyBanners(); applyServices(); updateLyrics(); applySearchHotkey();
+    // Settings IPC updates config before this watcher runs. Compare with the last applied settings.
+    loadConfig(); buildMenu(); placeWindow(); applyVisibility(); sendDnd(); sendTheme();
+    if (notifications.bannerSyncNeeded(appliedBannerSettings, config, bannersRetryPending)) applyBanners();
+    applyServices(); updateLyrics(); applySearchHotkey();
   });
   screen.on("display-added", () => { buildMenu(); placeWindow(); });
   screen.on("display-removed", () => { buildMenu(); placeWindow(); });
