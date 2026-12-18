@@ -41,11 +41,28 @@
 <body>
 <header class="top"><div class="sbar">
   <a class="brand" href="./" aria-label="Islet"><img src="favicon-32.png" alt="" width="22" height="22">Islet</a>
-  <nav aria-label="Site"><a href="features">Features</a><a href="changelog" aria-current="page">Changelog</a><a href="blog/">Blog</a><a href="about">About</a><a class="get" href="/Islet-Setup-2.6.20.exe">Get Islet</a></nav>
+  <nav aria-label="Site"><a href="features">Features</a><a href="changelog" aria-current="page">Changelog</a><a href="blog/">Blog</a><a href="about">About</a><a class="get" href="/Islet-Setup-2.6.21.exe">Get Islet</a></nav>
 </div></header>
 <main class="wrap">
   <div class="pagehead"><p class="eyebrow">Changelog</p><h1>What's new in Islet.</h1><p>Every release, in plain words. The full history is on <a href="https://github.com/goprocker/Islet/commits/main">GitHub</a>.</p></div>
-  <section class="rel" id="v2-6-20"><aside><h2>2.6.20</h2><time>Dec 13, 2026</time><span class="badge">Latest</span></aside>
+  <section class="rel" id="v2-6-21"><aside><h2>2.6.21</h2><time>Dec 28, 2026</time><span class="badge">Latest</span></aside>
+    <ul>
+      <li><span class="kind k-new">New</span><span><strong>Timers of any length</strong>, from 1 to 600 minutes, with an optional label in the pill. Timers, Pomodoro and the stopwatch carry on after a restart or update.</span></li>
+      <li><span class="kind k-new">New</span><span>Phone drop refreshes the shelf while its page is open, or whenever you ask.</span></li>
+      <li><span class="kind k-new">New</span><span>GitHub items held back by Do Not Disturb or a focus round are counted in a summary afterwards.</span></li>
+      <li><span class="kind k-fixed">Fixed</span><span>The mouse wheel scrolls inside tool panels instead of changing the Spotify volume.</span></li>
+      <li><span class="kind k-fixed">Fixed</span><span>Phone drop finishes uploads that are still running when the session expires, and names files that are over 2 GB.</span></li>
+      <li><span class="kind k-fixed">Fixed</span><span>The calendar skips events you declined when the feed says whose it is, and a mistyped link no longer erases the saved one.</span></li>
+      <li><span class="kind k-fixed">Fixed</span><span>Calendar, weather, lyrics and Spotify requests time out instead of waiting forever.</span></li>
+      <li><span class="kind k-fixed">Fixed</span><span>Islet tells you when another app already uses one of its hotkeys or the port its agent hooks need, and Claude settings are written safely.</span></li>
+      <li><span class="kind k-fixed">Fixed</span><span>Clipboard search checks the full text, and Title Case keeps names like NASA and iPhone.</span></li>
+      <li><span class="kind k-fixed">Fixed</span><span>The Dev panel keeps large JSON numbers exact, finds dev servers on non-English Windows and shows non-English git filenames. Its Clean install snippet works in PowerShell and Command Prompt.</span></li>
+      <li><span class="kind k-fixed">Fixed</span><span>The build badge recognizes <code>make</code> only as a command.</span></li>
+      <li><span class="kind k-fixed">Fixed</span><span>Resized shelf photos keep the right rotation, and Lid awake restores the lid setting on the power plan it changed.</span></li>
+      <li><span class="kind k-fixed">Fixed</span><span>A failed Wi-Fi or Bluetooth switch shows the real error, and pets with non-Latin names get their own folders.</span></li>
+      <li><span class="kind k-security">Security</span><span>Islet runs on Electron 45.7.0, with patched dependencies. The installer is smaller too.</span></li>
+    </ul></section>
+  <section class="rel" id="v2-6-20"><aside><h2>2.6.20</h2><time>Dec 13, 2026</time><span class="badge">Phone drop</span></aside>
     <ul>
       <li><span class="kind k-new">New</span><span>Phone drop shows upload progress and lets you cancel a transfer.</span></li>
       <li><span class="kind k-new">New</span><span>Low-battery alerts appear at 20%, 10% and 5%.</span></li>
