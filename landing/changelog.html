@@ -41,11 +41,20 @@
 <body>
 <header class="top"><div class="sbar">
   <a class="brand" href="./" aria-label="Islet"><img src="favicon-32.png" alt="" width="22" height="22">Islet</a>
-  <nav aria-label="Site"><a href="features">Features</a><a href="changelog" aria-current="page">Changelog</a><a href="blog/">Blog</a><a href="about">About</a><a class="get" href="/Islet-Setup-2.6.20.exe">Get Islet</a></nav>
+  <nav aria-label="Site"><a href="features">Features</a><a href="changelog" aria-current="page">Changelog</a><a href="blog/">Blog</a><a href="about">About</a><a class="get" href="/Islet-Setup-2.6.21.exe">Get Islet</a></nav>
 </div></header>
 <main class="wrap">
   <div class="pagehead"><p class="eyebrow">Changelog</p><h1>What's new in Islet.</h1><p>Every release, in plain words. The full history is on <a href="https://github.com/goprocker/Islet/commits/main">GitHub</a>.</p></div>
-  <section class="rel" id="v2-6-20"><aside><h2>2.6.20</h2><time>Dec 13, 2026</time><span class="badge">Latest</span></aside>
+  <section class="rel" id="v2-6-21"><aside><h2>2.6.21</h2><time>Dec 18, 2026</time><span class="badge">Latest</span></aside>
+    <ul>
+      <li><span class="kind k-new">New</span><span>Phone drop can refresh the shelf while the page is open.</span></li>
+      <li><span class="kind k-fixed">Fixed</span><span>Active Phone drop transfers can finish when the session's idle lifetime expires.</span></li>
+      <li><span class="kind k-fixed">Fixed</span><span>The tray reports hotkey conflicts; hook settings writes are atomic.</span></li>
+      <li><span class="kind k-fixed">Fixed</span><span>Clipboard search checks full text, and the Dev panel keeps large JSON numbers exact.</span></li>
+      <li><span class="kind k-fixed">Fixed</span><span>The Windows Clean install snippet works in PowerShell and Command Prompt, and the build badge recognizes `make` as a command.</span></li>
+      <li><span class="kind k-new">Build</span><span>Electron 45.7.0. The installer excludes dependency source maps to reduce download and installed size.</span></li>
+    </ul></section>
+  <section class="rel" id="v2-6-20"><aside><h2>2.6.20</h2><time>Dec 13, 2026</time><span class="badge">Latest public release</span></aside>
     <ul>
       <li><span class="kind k-new">New</span><span>Phone drop shows upload progress and lets you cancel a transfer.</span></li>
       <li><span class="kind k-new">New</span><span>Low-battery alerts appear at 20%, 10% and 5%.</span></li>
