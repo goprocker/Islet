@@ -1,6 +1,6 @@
 {
   "name": "islet",
-  "version": "2.6.20",
+  "version": "2.6.21",
   "description": "Islet: a Dynamic-Island style notch for Windows: Spotify now playing + latest Claude Code activity",
   "main": "src/main.js",
   "license": "MIT",
@@ -26,7 +26,8 @@
       "hooks/**",
       "renderer/**",
       "assets/logo-apple/icon.ico",
-      "LICENSE"
+      "LICENSE",
+      "!**/*.map"
     ],
     "extraResources": [
       {
@@ -85,7 +86,7 @@
   },
   "dependencies": {
     "@opentelemetry/api": "~1.10.0",
-    "@opentelemetry/exporter-logs-otlp-http": "^0.302.0",
+    "@opentelemetry/exporter-logs-otlp-http": "^0.303.0",
     "@opentelemetry/resources": "^3.1.2",
     "@opentelemetry/sdk-logs": "^3.1.2",
     "electron-updater": "^6.8.11",
